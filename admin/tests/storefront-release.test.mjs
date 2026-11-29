@@ -6,6 +6,7 @@ import { storefrontRoutePlan } from '../server/storefront-route-plan.mjs';
 import { categoryBrowseSize } from '../../workers/storefront/category-browse.mjs';
 import { publicationDispatcher } from '../server/dispatch-publication.mjs';
 import { publicationRetryDue } from '../public/publication-state.js';
+import { newArticle } from '../public/blog-model.js';
 import { storefrontSitemaps } from '../server/storefront-sitemap.mjs';
 import { serveStorefrontRelease } from '../../workers/storefront/release-reader.mjs';
 import { serveStorefrontSearch } from '../../workers/storefront/search.mjs';
@@ -86,6 +87,55 @@ test('Category HTML updates the affected page and removes pages left empty by a 
   assert.ok(deletion.removed.includes('/en/category/kitchen/coffee/_browse/3/'));
   assert.ok(deletion.removed.includes('/category/_browse/3/'));
   assert.ok(deletion.routes.every(route => !route.endsWith('_browse/3/')));
+});
+
+test('Blog publishing refreshes article cards and archives only when their content changes', () => {
+  const products = [{ id: 'kettle', categories: ['kitchen'] }, { id: 'washer', categories: ['homecare'] }];
+  const previous = { ...newArticle(), slug: 'kettle-guide', status: 'published' };
+  previous.placements.categoryIds = ['kitchen'];
+  previous.editions.ka.blocks = [{ type: 'paragraph', text: 'Previous article body' }];
+  previous.editions.ru.enabled = true;
+  const entry = article => ({ kind: 'article', key: article.id, content: { value: article } });
+  const publish = (article, before = previous, blog = [article]) => storefrontRoutePlan(
+    { catalog: { products }, blog }, [{ before: entry(before), after: entry(article) }]
+  );
+
+  const newBody = structuredClone(previous);
+  newBody.editions.ka.blocks[0].text = 'New article body';
+  assert.deepEqual(publish(newBody), {
+    routes: ['/', '/ru/', '/en/', '/blog/kettle-guide/', '/ru/blog/kettle-guide/', '/sitemap.xml'], removed: []
+  });
+
+  const moved = structuredClone(newBody);
+  moved.placements.categoryIds = ['homecare'];
+  moved.editions.ru.enabled = false;
+  const changed = publish(moved);
+  assert.ok(changed.routes.includes('/product/kettle/'));
+  assert.ok(changed.routes.includes('/en/product/washer/'));
+  assert.ok(changed.routes.includes('/ru/blog/'));
+  assert.ok(!changed.routes.includes('/ru/blog/kettle-guide/'));
+  assert.deepEqual(changed.removed, ['/ru/blog/kettle-guide/']);
+
+  const archived = { ...moved, status: 'archived' };
+  assert.deepEqual(publish(archived, moved), { routes: null, removed: [] }, 'Shared links change when the archive disappears');
+  const other = { ...newArticle(), slug: 'other-guide', status: 'published' };
+  const retained = publish(archived, moved, [archived, other]);
+  assert.deepEqual(retained.removed, ['/blog/kettle-guide/']);
+  assert.ok(retained.routes.includes('/product/washer/'));
+  assert.ok(!retained.routes.includes('/blog/other-guide/'));
+});
+
+test('Product changes refresh related articles when the product details displayed there change', () => {
+  const product = { id: 'kettle', name: 'Kettle', price: '49' };
+  const article = { ...newArticle(), slug: 'kettle-guide', status: 'published' };
+  article.placements.productIds = [product.id];
+  article.editions.en.enabled = true;
+  const row = value => ({ kind: 'product', key: product.id, position: 1, content: { value } });
+  const publish = current => storefrontRoutePlan({ catalog: { products: [current] }, blog: [article] }, [
+    { before: row(product), after: row(current) }
+  ]).routes;
+  assert.ok(!publish({ ...product, price: '69' }).includes('/blog/kettle-guide/'));
+  assert.ok(publish({ ...product, name: 'Electric kettle' }).includes('/en/blog/kettle-guide/'));
 });
 
 test('Public category reads are pinned to the active release and never reuse prices across a scheduled window', async () => {
