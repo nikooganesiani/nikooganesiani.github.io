@@ -10,6 +10,7 @@ import { storefrontSitemaps } from './storefront-sitemap.mjs';
 import { prepareOrderOffers } from '../../workers/storefront/order-offers.mjs';
 import { categoryBrowseSize } from '../../workers/storefront/category-browse.mjs';
 import { categoryBrowseGroups } from './category-browse-plan.mjs';
+import { productShelfGroups } from './product-shelf-plan.mjs';
 
 const require = createRequire(import.meta.url);
 const { generatePages } = require('../../generate_pages.js');
@@ -55,10 +56,13 @@ export async function renderStorefrontRelease({
   await writeFile(productsFile, JSON.stringify({ georgian: virtualProducts.georgian, localized: virtualProducts.localized }));
   const routePlan = join(output, 'routes.json');
   const inventoryFile = join(output, 'inventory.json');
+  const shelves = productShelfGroups(catalogs.ka.products);
   await writeFile(routePlan, JSON.stringify({
     routes, inventory: inventoryFile, compressed_html: compressedHtml, products: productsFile,
     ...(priceDependencies?.size ? { price_products: [...priceDependencies.keys()] } : {}),
-    category_browse: Object.fromEntries(categoryBrowseGroups(catalogs.ka.products)), browse_size: categoryBrowseSize
+    category_browse: Object.fromEntries(categoryBrowseGroups(catalogs.ka.products)), browse_size: categoryBrowseSize,
+    related_categories: Object.fromEntries(shelves.byCategory), related_subcategories: Object.fromEntries(shelves.bySubcategory),
+    related_size: shelves.size
   }));
   const rendering = spawnSync(ruby, ['-S', 'bundle', 'exec', 'ruby', renderer, resolve(root), output, routePlan], {
     cwd: root, encoding: 'utf8'

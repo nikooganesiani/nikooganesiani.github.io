@@ -114,18 +114,15 @@ requested_routes = requested.to_set
 # collection for every popular item and related shelf on every product page.
 products_by_id = {}
 products_by_sku = {}
-products_by_category = Hash.new { |hash, key| hash[key] = [] }
-products_by_subcategory = Hash.new { |hash, key| hash[key] = [] }
 site.collections.fetch("products").docs.each do |product|
   card = product.to_liquid
   products_by_id[product.data["product_id"]] ||= card
   products_by_sku[product.data["sku"]] ||= card
-  next unless product.data["stockStatus"] == "in_stock"
-
-  Array(product.data["categories"]).each { |id| products_by_category[id] << card }
-  Array(product.data["subcategories"]).each { |id| products_by_subcategory[id] << card }
 end
 site.data["studio_render"] = { "products" => products_by_id, "skus" => products_by_sku }
+related_categories = plan.fetch("related_categories")
+related_subcategories = plan.fetch("related_subcategories")
+related_size = plan.fetch("related_size")
 requested.each do |route|
   page = by_route.fetch(route)
   next unless page.respond_to?(:data) && page.data["layout"] == "product"
@@ -133,10 +130,10 @@ requested.each do |route|
   id = page.data["product_id"]
   category = Array(page.data["categories"]).first
   subcategory = Array(page.data["subcategories"]).first
-  subcategory_cards = products_by_subcategory[subcategory].first(13)
-  category_cards = products_by_category[category].first(13)
-  page.data["studio_related_subcategory"] = subcategory_cards.reject { |card| card["product_id"] == id }.first(12)
-  page.data["studio_related_category"] = category_cards.reject { |card| card["product_id"] == id }.first(12)
+  subcategory_ids = related_subcategories.fetch(subcategory, []).reject { |candidate| candidate == id }.first(related_size)
+  category_ids = related_categories.fetch(category, []).reject { |candidate| candidate == id }.first(related_size)
+  page.data["studio_related_subcategory"] = subcategory_ids.filter_map { |candidate| products_by_id[candidate] }
+  page.data["studio_related_category"] = category_ids.filter_map { |candidate| products_by_id[candidate] }
 end
 
 canonical_link = Liquid::Template.parse("{{ canonical | absolute_url }}")

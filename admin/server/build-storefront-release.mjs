@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { renderStorefrontRelease, storefrontProductIds } from './render-storefront-release.mjs';
 import { storefrontRoutePlan } from './storefront-route-plan.mjs';
@@ -6,7 +6,8 @@ import { storeEngine } from '../public/model.js';
 import { immutableStorefrontAsset } from '../../workers/storefront/release-storage.mjs';
 
 export async function buildStorefrontRelease(document, job, changes, { root, scratch, ruby, offerSecret, indexSearch }) {
-  const { routes: selection, removed } = storefrontRoutePlan(document, changes);
+  const popularItems = JSON.parse(await readFile(join(root, '_data/popular_items.json'), 'utf8'));
+  const { routes: selection, removed } = storefrontRoutePlan(document, changes, popularItems);
   const baseline = Date.parse(job.requested_at);
   const windows = new Set();
   for (const campaign of document.store?.campaigns || []) {

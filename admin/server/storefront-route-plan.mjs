@@ -1,6 +1,7 @@
 import { currentOfferPath } from '../../workers/storefront/order-offers.mjs';
 import { articleMatches, blogLocales, blogPath, publishedArticles } from '../public/blog-model.js';
 import { changedCategoryBrowsePages } from './category-browse-plan.mjs';
+import { changedProductShelves } from './product-shelf-plan.mjs';
 
 const locales = ['', '/ru', '/en'];
 const homeRoutes = locales.map(locale => locale + '/');
@@ -19,7 +20,7 @@ function blogProduct(product) {
   return product && JSON.stringify([product.name, product.images?.[0], product.brand, product.categories, product.subcategories]);
 }
 
-export function storefrontRoutePlan(document, changes) {
+export function storefrontRoutePlan(document, changes, popularItems = []) {
   if (!changes || changes.some(({ after }) => !['hero', 'home_block', 'product', 'translation', 'article'].includes(after.kind))) {
     return { routes: null, removed: [] };
   }
@@ -111,6 +112,9 @@ export function storefrontRoutePlan(document, changes) {
     addCategory('/category/');
     addLocalized('/search/');
     routes.add('/sitemap.xml');
+  }
+  for (const id of changedProductShelves(document.catalog.products, changes, popularItems)) {
+    addLocalized('/product/' + id + '/');
   }
   const browse = changedCategoryBrowsePages(document.catalog.products, changes, categoryRoutes);
   return { routes: [...routes, ...browse.rendered], removed: [...[...removed].filter(route => !routes.has(route)), ...browse.removed] };

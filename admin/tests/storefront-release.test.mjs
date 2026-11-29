@@ -178,6 +178,31 @@ test('Product changes refresh related articles when the product details displaye
   assert.ok(publish({ ...product, name: 'Electric kettle' }).includes('/en/blog/kettle-guide/'));
 });
 
+test('Product edits refresh shelves only where the old or new card is visible', () => {
+  const items = Array.from({ length: 14 }, (_, index) => ({
+    id: 'kettle-' + String(index).padStart(2, '0'), price: '49', categories: ['coffee'], subcategories: ['kettles']
+  }));
+  const kettle = { ...items[0], id: 'kettle' };
+  const iron = { id: 'iron', sku: 'IRON', price: '79', categories: ['laundry'] };
+  const products = [kettle, ...items, iron];
+  const row = value => ({ kind: 'product', key: value.id, content: { value } });
+  const edit = (before, after, popular = []) => storefrontRoutePlan({
+    catalog: { products: products.map(product => product.id === before.id ? after : product) }
+  }, [{ before: row(before), after: row(after) }], popular).routes;
+
+  const regular = edit(items[0], { ...items[0], price: '69' });
+  assert.ok(regular.includes('/en/product/kettle-01/'));
+  assert.ok(!regular.includes('/product/iron/'));
+  const displaced = edit(items[0], { ...items[0], stockStatus: 'out_of_stock' });
+  assert.ok(displaced.includes('/ru/product/kettle-13/'), 'Neighbors gain a replacement');
+  const outside = edit(kettle, { ...kettle, price: '69' });
+  assert.ok(!outside.includes('/product/kettle-01/'), 'The shared shelf omits the card beyond its limit');
+  const popular = edit(iron, { ...iron, price: '89' }, ['IRON']);
+  assert.ok(popular.includes('/en/product/kettle/'));
+  const reassigned = edit(iron, { ...iron, sku: 'OTHER' }, ['IRON']);
+  assert.ok(reassigned.includes('/ru/product/kettle/'), 'Removing a popular SKU refreshes the shelf');
+});
+
 test('Public category reads are pinned to the active release and never reuse prices across a scheduled window', async () => {
   let active = 'one';
   const validWindow = Date.parse('2026-12-01T00:00:00Z');
