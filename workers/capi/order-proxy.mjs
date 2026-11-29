@@ -1,3 +1,5 @@
+import { storefrontOrderOffer } from '../storefront/order-offers.mjs';
+
 const INTAKE = 'https://zilumtvyowzgpwswewtj.supabase.co/functions/v1/enka-intake/public';
 const ORIGIN = 'https://enkaelectronics.com.ge';
 const encoder = new TextEncoder();
@@ -54,9 +56,9 @@ export async function proxyOrder(request, env, fetchImpl = fetch) {
     while (true) { const { value, done } = await reader.read(); if (done) break; size += value.length; if (size > 12000) { await reader.cancel(); return fail('payload_too_large', 413); } chunks.push(value); }
     const bytes = new Uint8Array(size); let offset = 0; for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
     payload = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
-    if (!payload || typeof payload !== 'object' || Array.isArray(payload) || Object.keys(payload).some(k => !['name', 'phone', 'items', 'source', 'turnstile_token', 'measurement'].includes(k))) throw Error();
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload) || Object.keys(payload).some(k => !['name', 'phone', 'items', 'source', 'turnstile_token', 'measurement', 'offer'].includes(k))) throw Error();
   } catch { return fail('invalid_order', 400); }
-  const { measurement, ...order } = payload;
+  const { measurement, offer, ...order } = payload;
   const context = cleanMeasurement(measurement, request);
   const raw = JSON.stringify(context);
   const timestamp = String(Math.floor(Date.now() / 1000));
@@ -64,6 +66,14 @@ export async function proxyOrder(request, env, fetchImpl = fetch) {
   const signature = hex(await crypto.subtle.sign('HMAC', signingKey, encoder.encode('intake.' + timestamp + '.' + key + '.' + raw)));
   order.attribution = { ...context.utm, __enka_measurement: raw, __enka_timestamp: timestamp, __enka_signature: signature };
   try {
+    const quote = await storefrontOrderOffer(env.STOREFRONT_RELEASES, env.STOREFRONT_OFFER_SECRET, order.items?.[0], offer);
+    if (quote) {
+      const quoted = JSON.stringify(quote);
+      order.attribution.__enka_studio_quote = quoted;
+      order.attribution.__enka_studio_signature = hex(await crypto.subtle.sign(
+        'HMAC', signingKey, encoder.encode('studio-order.' + timestamp + '.' + key + '.' + quoted)
+      ));
+    }
     const response = await fetchImpl(INTAKE, { method: 'POST', headers: { Origin: ORIGIN, 'Content-Type': 'application/json', 'Idempotency-Key': key }, body: JSON.stringify(order), signal: AbortSignal.timeout(18000), redirect: 'manual' });
     if (response.status >= 300 && response.status < 400) return fail('intake_unavailable', 503);
     const headers = new Headers(cors); headers.set('Content-Type', 'application/json');

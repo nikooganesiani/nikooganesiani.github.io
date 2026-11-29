@@ -190,6 +190,20 @@
       products: [...rule.productIds.map(id=>products.find(p=>p.id===id)), ...products.filter(p=>!rule.productIds.includes(p.id))].filter(p => rowAvailable(p) && matches(p, rule)).slice(0, rule.limit || 8)
     })).filter(row => row.products.length);
   }
+  function productCategoryErrors(products, categories, categoryIds = new Set(categories.map(item => item.id)),
+    subcategoryIds = new Set(categories.flatMap(item => item.subs.map(sub => sub.id)))) {
+    const errors = [];
+    for (const product of products) {
+      if (product.categories?.some(id => !categoryIds.has(id)) || product.subcategories?.some(id => !subcategoryIds.has(id))) {
+        errors.push(`Товар ${product.id}: выбрана несуществующая категория или подкатегория.`);
+      }
+      if (product.subcategories?.some(id => !categories.some(category => plain(category) && product.categories?.includes(category.id)
+        && Array.isArray(category.subs) && category.subs.some(sub => sub?.id === id)))) {
+        errors.push(`Товар ${product.id}: подкатегория не принадлежит выбранным категориям.`);
+      }
+    }
+    return errors;
+  }
   function validate(store, products) {
     if (!plain(store)) return ['Неверная структура настроек магазина.'];
     const errors = [];
@@ -221,10 +235,7 @@
         }
       }
     }
-    for (const p of products) {
-      if (p.categories?.some(id => !cats.has(id)) || p.subcategories?.some(id => !subs.has(id))) errors.push(`Товар ${p.id}: выбрана несуществующая категория или подкатегория.`);
-      if (p.subcategories?.some(id => !Array.isArray(store.categories) || !store.categories.some(c => plain(c) && p.categories?.includes(c.id) && Array.isArray(c.subs) && c.subs.some(s => s?.id === id)))) errors.push(`Товар ${p.id}: подкатегория не принадлежит выбранным категориям.`);
-    }
+    errors.push(...productCategoryErrors(products, Array.isArray(store.categories) ? store.categories : [], cats, subs));
     const ids = new Set();
     for (const rule of list(store.campaigns, 100, 'Акции')) {
       if (!plain(rule) || !idOK(rule.id) || ids.has(rule.id) || !titleOK(rule.title)) { errors.push('Акции: проверьте ID и заголовки.'); continue; }
@@ -253,7 +264,11 @@
       errors.push(...appearanceErrors(hero));
       heroIds.add(hero?.id);
     }
-    errors.push(...validateHome(store, productIds, cats, ids, heroIds));
+    errors.push(...validateHome(store, productIds, cats, ids, heroIds), ...storeTextErrors(store));
+    return [...new Set(errors)];
+  }
+  function storeTextErrors(store) {
+    const errors = [];
     if (!plain(store.strings) || Object.keys(store.strings).length > 3000) errors.push('Неверный словарь текстов сайта.');
     else for (const [source, values] of Object.entries(store.strings)) if (!source.trim() || source.length > 30000 || !plain(values) || Object.entries(values).some(([locale, value]) => !['ka', 'ru', 'en'].includes(locale) || typeof value !== 'string' || value.length > 30000)) errors.push('Тексты сайта: проверьте языки и длину текста.');
     if (!plain(store.company)) errors.push('Не найдены контакты магазина.');
@@ -272,5 +287,5 @@
     return { ...store, strings };
   }
 
-  globalThis.EnkaStoreEngine = { text, active, matches, campaignPrice, applyProducts, structure, rows, validate, safeLink, safeImage, categoryAppearance, campaignAppearance, subcategoryProducts, subcategoryImage, migrateBanners, banners, bannerOffers, priorityBanner, renameSection, resolveSection, homeTypes, homeSingletons, homeLimit, defaultHome, homeLayout, homeProducts, storefrontSettings };
+  globalThis.EnkaStoreEngine = { text, active, matches, campaignPrice, applyProducts, structure, rows, validate, productCategoryErrors, storeTextErrors, safeLink, safeImage, categoryAppearance, campaignAppearance, subcategoryProducts, subcategoryImage, migrateBanners, banners, bannerOffers, priorityBanner, renameSection, resolveSection, homeTypes, homeSingletons, homeLimit, defaultHome, homeLayout, homeProducts, storefrontSettings };
 })();

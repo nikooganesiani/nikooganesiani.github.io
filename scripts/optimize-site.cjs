@@ -2,22 +2,29 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { transformSync } = require('esbuild');
+const { readHtml, writeHtml } = require('./storefront-html.cjs');
 
 const digest = value => crypto.createHash('sha256').update(value).digest('hex').slice(0, 16);
 // The default script format preserves top-level identifiers for other scripts and HTML handlers.
 const minify = code => transformSync(code, { minify: true, charset: 'utf8', target: 'es2020', legalComments: 'inline' }).code;
-function optimizeSite(root = path.resolve(__dirname, '../_site')) {
+function optimizeSite(root = path.resolve(__dirname, '../_site'), { compressedHtml = false, sharedBrowserData } = {}) {
   const manifestPath = path.join(root, 'assets/build-manifest.json');
-  if (fs.existsSync(manifestPath) && fs.readFileSync(path.join(root, 'index.html'), 'utf8').includes('data-enka-source=')) {
+  const index = path.join(root, compressedHtml ? 'index.html.gz' : 'index.html');
+  if (fs.existsSync(manifestPath) && fs.existsSync(index) && readHtml(index).includes('data-enka-source=')) {
     return JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
   }
   const directory = path.join(root, 'assets/compiled');
   fs.mkdirSync(directory, { recursive: true });
   const manifest = { bundles: {}, styles: {}, lazy: {}, inline: {}, data: [] };
   const transformed = new Map();
+  const emitted = new Set();
+  const storefrontScripts = new Map();
   function emit(code, extension, sources) {
     const url = '/assets/compiled/' + digest(code) + '.' + extension;
-    fs.writeFileSync(path.join(root, url), code);
+    if (!emitted.has(url)) {
+      fs.writeFileSync(path.join(root, url), code);
+      emitted.add(url);
+    }
     if (sources) manifest.bundles[url] = sources;
     return url;
   }
@@ -37,16 +44,22 @@ function optimizeSite(root = path.resolve(__dirname, '../_site')) {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const file = path.join(dir, entry.name);
       if (entry.isDirectory()) { if (entry.name !== 'assets') visit(file); continue; }
-      if (!entry.name.endsWith('.html')) continue;
-      let html = fs.readFileSync(file, 'utf8');
+      if (!entry.name.endsWith(compressedHtml ? '.html.gz' : '.html')) continue;
+      let html = readHtml(file);
       html = html.replaceAll(`data-catalog-search-src="${ranker}"`, () => `data-catalog-search-src="${emitRanker()}"`)
         .replaceAll(`<script src="${ranker}" defer></script>`, () => `<script src="${emitRanker()}" defer></script>`);
       const standalone = new Set([...excluded, ...Object.values(manifest.lazy)]);
+      const locale = sharedBrowserData ? html.match(/<html\b[^>]*\bdata-enka-locale="(ka|ru|en)"/)?.[1] : '';
       // Shared build-time store data belongs in the browser cache, rather than
       // being parsed from a fresh copy of every product and information page.
       html = html.replace(/<script>\s*(window\.CATALOG_STRUCTURE\s*=[\s\S]*?)<\/script>/g, (_, code) => {
-        const url = emit(minify(code), 'js');
-        if (!manifest.data.includes(url)) manifest.data.push(url);
+        const key = (locale || '') + '\n' + code;
+        if (!storefrontScripts.has(key)) {
+          const url = emit(minify(code + '\n' + (sharedBrowserData?.[locale] || '')), 'js');
+          storefrontScripts.set(key, url);
+          if (!manifest.data.includes(url)) manifest.data.push(url);
+        }
+        const url = storefrontScripts.get(key);
         return `<script src="${url}" defer></script>`;
       });
       const theme = '/assets/js/global/theme.js';
@@ -79,7 +92,7 @@ function optimizeSite(root = path.resolve(__dirname, '../_site')) {
       html = html.replace(/href="(\/assets\/css\/[^"]+\.css)"/g, (attribute, source) => (
         manifest.styles[source] ? `href="${manifest.styles[source]}"` : attribute
       ));
-      fs.writeFileSync(file, html); pages++;
+      writeHtml(file, html); pages++;
     }
   }
   visit(root);

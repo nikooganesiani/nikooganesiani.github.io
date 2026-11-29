@@ -13,7 +13,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const descriptionPrefix = descriptionMeta?.dataset.productDescriptionPrefix || '';
   const snapshot = {
     id: dataset.id, sku: dataset.sku, name: dataset.name, price: dataset.price,
-    oldPrice: dataset.oldPrice, stockStatus: dataset.stock, images: [dataset.image]
+    oldPrice: dataset.oldPrice, stockStatus: dataset.stock, offer_id: dataset.offerId, images: [dataset.image]
   };
   const parsePrice = window.productPrice;
   const stockOf = window.productStock;
@@ -120,22 +120,42 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   let loading = false;
+  function recentProductIds(limit = 19) {
+    const history = window.enkaPersonalization?.allowed() ? window.enkaPersonalization.snapshot().events : [];
+    const viewed = history.filter(event => event.kind === 'view').slice().reverse().map(event => event.ref);
+    return [...new Set(viewed)].filter(id => id !== String(snapshot.id)).slice(0, limit);
+  }
+
+  async function loadRecentReleaseProducts() {
+    const found = await Promise.allSettled(recentProductIds(12).map(window.fetchReleaseProduct));
+    if (!window.enkaPersonalization?.allowed()) return;
+    render('recent', found.flatMap(item => item.status === 'fulfilled' && item.value ? [item.value] : []));
+    window.syncFavButtons?.();
+  }
+
   async function load() {
     if (loading || window.enkaOrderPending) return;
     loading = true;
     retry.hidden = true;
-    button.disabled = true;
-    status.textContent = 'ფასი და ხელმისაწვდომობა ახლდება…';
+    if (!window.ENKA_RELEASE_CATALOG) {
+      button.disabled = true;
+      status.textContent = 'ფასი და ხელმისაწვდომობა ახლდება…';
+    }
     try {
+      if (window.ENKA_RELEASE_CATALOG) {
+        const product = await window.fetchReleaseProduct(snapshot.id);
+        applyProduct(product || { ...snapshot, stockStatus: 'unavailable' });
+        status.textContent = product ? '' : 'ეს პროდუქტი ამჟამად არ არის ხელმისაწვდომი. დაგვიკავშირდით ან აირჩიეთ მსგავსი.';
+        document.getElementById('recommendationsStatus').textContent = '';
+        void loadRecentReleaseProducts().catch(() => {});
+        return;
+      }
       const { products } = await window.fetchCatalogCached();
       // A slug is canonical; SKU collisions must never resolve another product.
       const product = products.find(p => String(p.id) === String(snapshot.id));
       applyProduct(product || { ...snapshot, stockStatus: 'unavailable' });
       status.textContent = product ? '' : 'ეს პროდუქტი ამჟამად არ არის ხელმისაწვდომი. დაგვიკავშირდით ან აირჩიეთ მსგავსი.';
-      const history = window.enkaPersonalization?.allowed() ? window.enkaPersonalization.snapshot().events : [];
-      let recent = history.filter(event => event.kind === 'view').slice().reverse().map(event => event.ref);
-      recent = [...new Set(recent)].filter(id => id !== String(snapshot.id)).slice(0, 19);
-      render('recent', recent.map(id => products.find(p => String(p.id) === id)).filter(Boolean).slice(0, 12));
+      render('recent', recentProductIds().map(id => products.find(p => String(p.id) === id)).filter(Boolean).slice(0, 12));
       const others = products.filter(p => String(p.id) !== String(snapshot.id) && available(p));
       const sub = dataset.subcat ? others.filter(p => Array.isArray(p.subcategories) && p.subcategories.includes(dataset.subcat)).slice(0, 12) : [];
       const used = new Set(sub.map(p => String(p.id)));
@@ -158,6 +178,7 @@ document.addEventListener('DOMContentLoaded', () => {
   applyProduct(snapshot);
   window.addEventListener('enka:prices-change', event => {
     if(window.enkaOrderPending)return;
+    if(window.ENKA_RELEASE_CATALOG){load();return;}
     const product=event.detail.products.find(p=>String(p.id)===String(snapshot.id));
     if(product)applyProduct(product);
   });

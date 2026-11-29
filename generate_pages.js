@@ -45,7 +45,7 @@ function normalizeCatalog(data) {
   return products;
 }
 
-function productFrontMatter(product, page = {}) {
+function productPageMetadata(product, page = {}, { cardOnly = false } = {}) {
   const rawImages = Array.isArray(product.images) ? product.images : [product.image];
   const cardImages = globalThis.EnkaCardImages;
   const cardSrcsets = Object.fromEntries(rawImages.flatMap(source => {
@@ -53,8 +53,7 @@ function productFrontMatter(product, page = {}) {
     const candidates = cardImages.srcset(source, product.cardImages?.[source]);
     return normalized && candidates ? [[normalized, candidates]] : [];
   }));
-  // JSON is valid YAML and safely preserves quotes, newlines and Georgian text.
-  const metadata = {
+  return {
     generated: true,
     layout: 'product',
     id: product.id,
@@ -67,37 +66,56 @@ function productFrontMatter(product, page = {}) {
     price: String(parsePrice(product.price)),
     oldPrice: parsePrice(product.oldPrice) > parsePrice(product.price) ? String(parsePrice(product.oldPrice)) : '',
     stockStatus: normalizeStock(product.stockStatus),
+    ...(product.offer_id ? { offer_id: product.offer_id } : {}),
     images: [...new Set(rawImages.map(normalizeMedia).filter(Boolean))],
     ...(Object.keys(cardSrcsets).length ? { card_srcsets: cardSrcsets, card_image_sizes: cardImages.sizes } : {}),
-    specs: product.specs && typeof product.specs === 'object' ? product.specs : {},
-    description: product.description || '',
-    longDescription: product.longDescription || product.description || '',
-    warranty: product.warranty || '',
+    ...(!cardOnly ? {
+      specs: product.specs && typeof product.specs === 'object' ? product.specs : {},
+      description: product.description || '',
+      longDescription: product.longDescription || product.description || '',
+      warranty: product.warranty || ''
+    } : {}),
     categories: Array.isArray(product.categories) ? product.categories.filter(value => typeof value === 'string') : [],
     subcategories: Array.isArray(product.subcategories) ? product.subcategories.filter(value => typeof value === 'string') : [],
     ...page
   };
-  return '---\n' + Object.entries(metadata).map(([key, value]) => key + ': ' + JSON.stringify(value)).join('\n') + '\n---\n';
 }
 
-async function generatePages({ catalogFile, localeFiles = {}, root = process.cwd() } = {}) {
+function productFrontMatter(product, page) {
+  // JSON is valid YAML and safely preserves quotes, newlines and Georgian text.
+  return '---\n' + Object.entries(productPageMetadata(product, page)).map(([key, value]) => key + ': ' + JSON.stringify(value)).join('\n') + '\n---\n';
+}
+
+async function generatePages({ catalogFile, localeFiles = {}, catalogs, root = process.cwd(), now = Date.now(), virtualProducts } = {}) {
   let data;
   let translations;
-  if (catalogFile) {
+  if (catalogs) {
+    const { ka, ...localized } = catalogs;
+    data = ka;
+    translations = localized;
+  } else if (catalogFile) {
     data = JSON.parse(fs.readFileSync(catalogFile, 'utf8'));
     translations = Object.fromEntries(Object.entries(localeFiles).filter(([, file]) => file)
       .map(([locale, file]) => [locale, JSON.parse(fs.readFileSync(file, 'utf8'))]));
   } else ({ data, translations } = await fetchPublishedCatalog());
   normalizeCatalog(data);
   if (data._enkaPublication?.blog && !Array.isArray(data._enkaBlog)) throw new Error('Published blog is missing. Use the blog-enabled catalog API or a published Studio export.');
-  const products = await buildStoreContent(data, root);
-  const localizedProducts = buildStorefrontLocales(root, data, translations, products, productFrontMatter);
+  const products = await buildStoreContent(data, root, now);
+  const localizedProducts = buildStorefrontLocales(root, data, translations, products, productFrontMatter, virtualProducts && {
+    rows: virtualProducts.localized, selectedIds: virtualProducts.selectedIds, metadata: productPageMetadata
+  });
   await buildBlog(data._enkaBlog, products, root, localizedProducts);
   buildLocalizations(root);
   const productsDir = path.join(root, '_products');
   fs.mkdirSync(productsDir, { recursive: true });
-  for (const product of products) fs.writeFileSync(path.join(productsDir, product.id + '.md'), productFrontMatter(product));
-  const current = new Set(products.map(product => product.id + '.md'));
+  if (virtualProducts) {
+    for (const product of products) {
+      virtualProducts.georgian.push(productPageMetadata(product, {}, { cardOnly: virtualProducts.selectedIds && !virtualProducts.selectedIds.has(product.id) }));
+    }
+  } else {
+    for (const product of products) fs.writeFileSync(path.join(productsDir, product.id + '.md'), productFrontMatter(product));
+  }
+  const current = new Set(virtualProducts ? [] : products.map(product => product.id + '.md'));
   for (const file of fs.readdirSync(productsDir)) {
     if (!file.endsWith('.md') || current.has(file)) continue;
     const fullPath = path.join(productsDir, file);

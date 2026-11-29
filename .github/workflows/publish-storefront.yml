@@ -1,0 +1,52 @@
+name: Publish storefront content
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Publication environment
+        type: choice
+        options: [staging, production]
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: studio-publication-${{ inputs.target }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: inputs.target == 'staging' || inputs.target == 'production'
+    runs-on: ubuntu-latest
+    environment: studio-${{ inputs.target }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - uses: pnpm/action-setup@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '4.0.6'
+          bundler: default
+          bundler-cache: true
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --dir admin install --frozen-lockfile
+      - run: pnpm run build:css
+      - name: Prepare and activate queued content
+        run: node admin/scripts/publish-storefront.mjs --drain
+        env:
+          JEKYLL_ENV: production
+          STOREFRONT_TARGET: ${{ inputs.target }}
+          STOREFRONT_TEMPLATE_VERSION: ${{ github.sha }}
+          STUDIO_BRIDGE_URL: ${{ vars.STUDIO_BRIDGE_URL }}
+          STUDIO_BRIDGE_SECRET: ${{ secrets.STUDIO_BRIDGE_SECRET }}
+          STOREFRONT_R2_ENDPOINT: ${{ vars.STOREFRONT_R2_ENDPOINT }}
+          STOREFRONT_R2_BUCKET: ${{ vars.STOREFRONT_R2_BUCKET }}
+          STOREFRONT_R2_ACCESS_KEY: ${{ secrets.STOREFRONT_R2_ACCESS_KEY }}
+          STOREFRONT_R2_SECRET_KEY: ${{ secrets.STOREFRONT_R2_SECRET_KEY }}
+          STOREFRONT_OFFER_SECRET: ${{ secrets.STOREFRONT_OFFER_SECRET }}
+          STOREFRONT_LINK_ERP_SKUS: ${{ vars.STOREFRONT_LINK_ERP_SKUS }}
+          STOREFRONT_INDEX_SEARCH: ${{ vars.STOREFRONT_INDEX_SEARCH }}

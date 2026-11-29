@@ -170,6 +170,12 @@
       current = window.ENKA_STORE;
       if (locale() !== 'ka') categories(current);
     }
+    const indexedSearch = window.ENKA_RELEASE_SEARCH && /^\/(?:(?:ru|en)\/)?search\//.test(location.pathname);
+    const indexedCategory = window.ENKA_RELEASE_SEARCH && /^\/(?:(?:ru|en)\/)?category(?:\/|$)/.test(location.pathname);
+    if (indexedSearch || indexedCategory || window.ENKA_RELEASE_CATALOG && document.getElementById('productData')) {
+      schedule();
+      return;
+    }
     const refresh = () => window.fetchCatalogCached?.().catch(() => {});
     if (document.querySelector('[data-home-layout]') && document.visibilityState === 'visible') {
       window.requestAnimationFrame(() => setTimeout(refresh, 0));

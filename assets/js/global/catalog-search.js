@@ -95,8 +95,8 @@
     return { categories, subcategories };
   }
 
-  function indexCatalog(products) {
-    const { ENKA_STORE: store, CATALOG_STRUCTURE: structure, ENKA_CATALOG_LABELS_BY_LOCALE: labels } = window;
+  function indexCatalog(products, environment = window) {
+    const { ENKA_STORE: store, CATALOG_STRUCTURE: structure, ENKA_CATALOG_LABELS_BY_LOCALE: labels } = environment;
     const cached = indexes.get(products);
     if (cached && cached.store === store && cached.structure === structure && cached.labels === labels) return cached;
     const sections = taxonomy(store, structure);
@@ -105,7 +105,7 @@
     const vocabulary = new Map();
     const seen = new Set();
     for (const product of products) {
-      if (!product?.id || typeof product.name !== 'string' || !product.name.trim() || window.productStock(product.stockStatus) === 'out_of_stock') continue;
+      if (!product?.id || typeof product.name !== 'string' || !product.name.trim() || environment.productStock(product.stockStatus) === 'out_of_stock') continue;
       const id = String(product.id);
       if (seen.has(id)) continue;
       seen.add(id);
@@ -256,7 +256,7 @@
     return { product: entry.product, cost: path.cost, score: path.score + titleBonus };
   }
 
-  window.searchCatalog = (products, query) => {
+  const searchCatalog = (products, query) => {
     const tokens = words(String(query ?? '').slice(0, 200));
     if (!tokens.length) return [];
     const index = indexCatalog(products);
@@ -281,4 +281,28 @@
     index.results = results;
     return results;
   };
+
+  function searchQueryForms(query) {
+    const tokens = words(String(query ?? '').slice(0, 200)).slice(0, 12);
+    if (!tokens.length) return [];
+    const variants = tokens.map(queryForms);
+    const literal = tokens.map(word => word.toLowerCase());
+    const spellings = variants.map((option, index) => option.spellings[1]?.value || literal[index]);
+    const sounds = variants.map((option, index) => [...option.sounds.keys()].at(-1) || literal[index]);
+    const keyboard = variants.map((option, index) => option.keyboard || literal[index]);
+    return [...new Set([literal.join(' '), literal.join(''), spellings.join(' '), sounds.join(' '), keyboard.join(' ')])];
+  }
+
+  function catalogSearchTerms(products, environment) {
+    const { entries, vocabulary } = indexCatalog(products, environment);
+    return new Map(entries.map(({ product, terms }) => [
+      String(product.id), [...new Set([...terms.keys()].flatMap(term => [term, ...(vocabulary.get(term)?.sounds || [])]))].join(' ')
+    ]));
+  }
+
+  if (typeof window === 'object') {
+    window.searchCatalog = searchCatalog;
+    window.enkaSearchQueryForms = searchQueryForms;
+  }
+  if (typeof module === 'object' && module.exports) module.exports = { catalogSearchTerms, searchQueryForms };
 })();

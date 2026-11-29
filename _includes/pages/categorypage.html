@@ -8,15 +8,20 @@
     {% assign listing_title = listing_subcategory.name | default: listing_title %}
   {% endif %}
 {% endif %}
-{% assign listing_products = site.products | where_exp: 'item', "item.stockStatus != 'out_of_stock'" %}
-{% if page.listing_category %}
-  {% assign listing_products = listing_products | where_exp: 'item', 'item.categories contains page.listing_category' %}
+{% if page.studio_category_page %}
+  {% assign listing_products = page.studio_category_products %}
+{% else %}
+  {% assign listing_products = site.products | where_exp: 'item', "item.stockStatus != 'out_of_stock'" %}
+  {% if page.listing_category %}
+    {% assign listing_products = listing_products | where_exp: 'item', 'item.categories contains page.listing_category' %}
+  {% endif %}
+  {% if page.listing_subcategory %}
+    {% assign listing_products = listing_products | where_exp: 'item', 'item.subcategories contains page.listing_subcategory' %}
+  {% endif %}
 {% endif %}
-{% if page.listing_subcategory %}
-  {% assign listing_products = listing_products | where_exp: 'item', 'item.subcategories contains page.listing_subcategory' %}
-{% endif %}
-{% include listing/layout.html grid_id='catalogContainer' count_id='productCountBadge' %}
-<noscript>
+{% assign browse_page = page.studio_category_page | default: 1 %}
+{% assign browse_pages = page.studio_category_pages | default: 1 %}
+{% capture category_fallback %}
   <p class="listing-noscript
       max-w-[31rem] text-muted leading-[1.65]
       [&_a]:underline">კატეგორიის, ფასის ფილტრისა და ძიებისთვის ჩართეთ JavaScript.</p>
@@ -25,4 +30,25 @@
       {% include homepage/product-card.html product=product %}
     {% endfor %}
   </div>
-</noscript>
+  {% if browse_pages > 1 %}
+    {% assign browse_url = page.studio_category_browse_path | relative_url %}
+    {% assign previous_page = browse_page | minus: 1 %}
+    {% assign next_page = browse_page | plus: 1 %}
+    <nav class="flex flex-wrap items-center justify-center gap-4 mt-8" aria-label="პროდუქტები">
+      {% if previous_page > 0 %}
+        <a rel="prev" class="listing-button {% include listing/button-secondary-classes.html %}" href="{{ browse_url }}{% if previous_page > 1 %}?browse={{ previous_page }}{% endif %}">წინა გვერდი</a>
+      {% endif %}
+      <span class="text-sm tabular-nums text-muted" aria-current="page">{{ browse_page }}</span>
+      {% if next_page <= browse_pages %}
+        <a rel="next" class="listing-button {% include listing/button-secondary-classes.html %}" href="{{ browse_url }}?browse={{ next_page }}">შემდეგი გვერდი</a>
+      {% endif %}
+    </nav>
+  {% endif %}
+{% endcapture %}
+{% if browse_page > 1 %}
+  <h1 class="text-2xl font-semibold mb-5">{{ listing_title | escape }}</h1>
+  {{ category_fallback }}
+{% else %}
+  {% include listing/layout.html grid_id='catalogContainer' count_id='productCountBadge' %}
+  <noscript>{{ category_fallback }}</noscript>
+{% endif %}

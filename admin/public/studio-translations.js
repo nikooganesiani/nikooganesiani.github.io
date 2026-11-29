@@ -1,5 +1,16 @@
 // Studio interface translations. Storefront and product content have separate dictionaries.
 export default {
+  "на странице": {"en":"on this page","ka":"ამ გვერდზე"},
+  "и ещё": {"en":"and","ka":"და კიდევ"},
+  "До переноса": {"en":"Before migration","ka":"მიგრაციამდე"},
+  "Проверьте цены и параметры сохранения.": {"en":"Check the prices and try saving again.","ka":"შეამოწმეთ ფასები და კვლავ სცადეთ შენახვა."},
+  "Задание сохранено. Не удалось запустить подготовку страниц. Повторите публикацию.": {"en":"Publication was saved. Page preparation could not start. Try publishing again.","ka":"გამოქვეყნების დავალება შენახულია. გვერდების მომზადება ვერ დაიწყო. ხელახლა სცადეთ გამოქვეყნება."},
+  "Готовые страницы опубликованы.": {"en":"Storefront pages published.","ka":"ვიტრინის გვერდები გამოქვეყნდა."},
+  "Публикация остановлена. Сверьте черновик и повторите.": {"en":"Publication stopped. Review the draft and try again.","ka":"გამოქვეყნება შეჩერდა. გადაამოწმეთ მონახაზი და ხელახლა სცადეთ."},
+  "Готовим страницы к публикации": {"en":"Preparing pages for publication","ka":"გვერდები გამოსაქვეყნებლად მზადდება"},
+  "Страницы магазина обновятся автоматически после публикации.": {"en":"Storefront pages update automatically after publishing.","ka":"გამოქვეყნების შემდეგ ვიტრინის გვერდები ავტომატურად განახლდება."},
+  "Готовые страницы, цены и фид обновятся вместе.": {"en":"Pages, prices and the feed will update together.","ka":"გვერდები, ფასები და ფიდი ერთად განახლდება."},
+  "Блог обновится вместе с выпуском.": {"en":"The blog updates with this release.","ka":"ბლოგი ამ ვერსიასთან ერთად განახლდება."},
   "Подготовить миниатюры": {"en":"Prepare thumbnails","ka":"მინიატურების მომზადება"},
   "Подготавливаем миниатюры…": {"en":"Preparing thumbnails…","ka":"მინიატურები მზადდება…"},
   "Миниатюры обработаны:": {"en":"Thumbnails prepared:","ka":"მომზადებული მინიატურები:"},

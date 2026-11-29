@@ -96,7 +96,7 @@
     const response = await fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json", "Idempotency-Key": key },
-      body: JSON.stringify({ ...payload, turnstile_token: token, measurement }),
+      body: JSON.stringify({ ...payload, turnstile_token: token, measurement, offer: data.offer }),
       signal: AbortSignal.timeout(20000),
     });
     if (response.ok) {

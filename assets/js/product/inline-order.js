@@ -64,9 +64,14 @@ document.addEventListener('DOMContentLoaded', () => {
     buttonText.textContent = 'იგზავნება…';
     form.setAttribute('aria-busy', 'true');
     try {
-      const response = await window.submitEnkaOrder(form, { name, phone, product_id: product.id });
+      const offer = Number(product.offer_id?.split('.')[1]) === Number(product.price) ? product.offer_id : undefined;
+      const response = await window.submitEnkaOrder(form, { name, phone, product_id: product.id, ...(offer ? { offer } : {}) });
       const result = await response.clone().json().catch(() => null);
       if (!response.ok || result?.ok === false || result?.success === false || result?.error) throw new Error('Order rejected');
+      if (Number.isSafeInteger(result?.unit_price) && result.unit_price > 0) {
+        confirmation.price = String(result.unit_price);
+        product.price = confirmation.price;
+      }
       const eventId = 'purchase_' + (result?.id || Date.now() + '_' + Math.random().toString(36).slice(2, 9));
       recordSuccessfulOrder(guard.exactSignature);
       try { window.enkaGoogleAnalytics?.orderAccepted(product, eventId, result?.google_delivery); } catch { /* Tracking must not affect an accepted order. */ }

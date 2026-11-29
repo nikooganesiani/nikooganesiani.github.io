@@ -21,7 +21,7 @@ async function fetchPublishedCatalog() {
   throw new Error('The published catalog changed while fetching its language versions.');
 }
 
-function buildStorefrontLocales(root, base, translations, products, productFrontMatter) {
+function buildStorefrontLocales(root, base, translations, products, productFrontMatter, virtualProducts) {
   const localized = {};
   if (!fs.existsSync(path.join(root, 'index.html'))) return localized;
   const editorial = JSON.parse(fs.readFileSync(path.join(root, '_data/catalog_editorial.json'), 'utf8'));
@@ -68,9 +68,17 @@ function buildStorefrontLocales(root, base, translations, products, productFront
       const route = '/' + locale + '/product/' + product.id + '/';
       // Price, stock and product identity come from the same base used by the Georgian store.
       const { name, description, longDescription, warranty, specs } = product;
-      files.set(locale + '-product-' + product.id + '.html', productFrontMatter(
-        { ...baseProduct, name, description, longDescription, warranty, specs }, { permalink: route, storefront_locale: locale }
-      ));
+      const filename = locale + '-product-' + product.id + '.html';
+      const content = { ...baseProduct, name, description, longDescription, warranty, specs };
+      const page = { permalink: route, storefront_locale: locale };
+      if (virtualProducts) {
+        const data = virtualProducts.selectedIds && !virtualProducts.selectedIds.has(product.id)
+          ? { ...page, product_id: product.id, title: name, layout: 'product' }
+          : virtualProducts.metadata(content, page);
+        virtualProducts.rows.push({ filename, data });
+      } else {
+        files.set(filename, productFrontMatter(content, page));
+      }
       localized[locale][product.id] = { name, url: route };
     }
     console.log('Localized ' + locale + ' product pages: ' + Object.keys(localized[locale]).length + '/' + products.length);

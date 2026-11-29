@@ -6,6 +6,7 @@
   const useSessionCache = window.CATALOG_SESSION_CACHE !== false;
   let cached = null;
   let promise = null;
+  const productRequests = new Map();
   function prepare(value) {
     if(value.store && globalThis.EnkaStoreEngine) {
       value.products = globalThis.EnkaStoreEngine.applyProducts(value.products,value.store);
@@ -41,6 +42,78 @@
       const pathname = url.pathname.replace(/^\/(?:ru|en)(?=\/product\/)/, '');
       return url.origin === location.origin && /^\/product\/[^/]+\/?$/.test(pathname) ? (window.enkaRoute?.(pathname) || pathname) : '/';
     } catch { return '/'; }
+  };
+
+  window.fetchReleaseProduct = async function(id) {
+    const url = new URL('/v1/products/' + encodeURIComponent(id), location.origin);
+    if (['ru', 'en'].includes(locale)) url.searchParams.set('lang', locale);
+    const response = await fetch(url.href, { signal: AbortSignal.timeout(12000), credentials: 'omit' });
+    if (response.status === 404) return null;
+    if (!response.ok) throw new Error('Product HTTP ' + response.status);
+    const product = await response.json();
+    if (String(product?.id) !== String(id) || typeof product.name !== 'string') throw new Error('Invalid product');
+    return window.enkaCatalogEditorial?.editCatalogProduct(product, window.ENKA_CATALOG_EDITORIAL, locale) || product;
+  };
+
+  window.fetchReleaseSearch = async function(query) {
+    const terms = window.enkaSearchQueryForms?.(query) || [];
+    if (!terms.length) return { products: [], truncated: false };
+    const url = new URL('/v1/search', location.origin);
+    for (const term of terms) url.searchParams.append('term', term);
+    if (['ru', 'en'].includes(locale)) url.searchParams.set('lang', locale);
+    const response = await fetch(url.href, { signal: AbortSignal.timeout(8000), credentials: 'omit' });
+    if (!response.ok) throw new Error('Search HTTP ' + response.status);
+    const result = await response.json();
+    if (!Array.isArray(result.products)) throw new Error('Invalid search results');
+    return result;
+  };
+
+  window.fetchReleaseListing = async function(state, limit, signal) {
+    const url = new URL('/v1/listing', location.origin);
+    for (const key of ['category', 'sub', 'sort', 'min', 'max', 'page']) {
+      if (state[key] !== '') url.searchParams.set(key, state[key]);
+    }
+    url.searchParams.set('limit', limit);
+    if (locale !== 'ka') url.searchParams.set('lang', locale);
+    if (state.sale) url.searchParams.set('sale', '1');
+    for (const [name, values] of [
+      ['brand', state.brands], ['stock', state.stock], ['spec', state.specs],
+      ['term', window.enkaSearchQueryForms?.(state.query) || []]
+    ]) for (const value of values || []) url.searchParams.append(name, value);
+    const response = await fetch(url.href, {
+      signal: AbortSignal.any([signal, AbortSignal.timeout(9000)]), credentials: 'omit'
+    });
+    if (!response.ok) throw new Error('Listing HTTP ' + response.status);
+    const data = await response.json();
+    if (!Array.isArray(data.products) || !Number.isInteger(data.total) || !Number.isInteger(data.page) || !data.facets) {
+      throw new Error('Invalid category results');
+    }
+    return { ...data, release: response.headers.get('X-Enka-Publication'), priceWindow: response.headers.get('X-Enka-Price-Window') };
+  };
+
+  window.fetchCatalogSelection = async function(ids) {
+    const matches = (product, id) => String(product.id) === id || String(product.sku) === id;
+    const fromCatalog = async selected => {
+      const { products } = await window.fetchCatalogCached();
+      return selected.map(id => products.find(product => matches(product, id)) || null);
+    };
+    if (!window.ENKA_RELEASE_CATALOG) return fromCatalog(ids);
+    const selected = await Promise.all(ids.map(id => {
+      if (!productRequests.has(id)) {
+        const lookup = (async () => {
+          const product = /^[A-Za-z0-9][A-Za-z0-9_-]{0,149}$/.test(id) ? await window.fetchReleaseProduct(id) : null;
+          if (product || !window.ENKA_RELEASE_SEARCH) return product;
+          const { products } = await window.fetchReleaseSearch(id);
+          return products.find(candidate => matches(candidate, id)) || null;
+        })().finally(() => productRequests.delete(id));
+        productRequests.set(id, lookup);
+      }
+      return productRequests.get(id);
+    }));
+    if (window.ENKA_RELEASE_SEARCH || selected.every(Boolean)) return selected;
+    const missing = await fromCatalog(ids.filter((_, index) => !selected[index]));
+    let cursor = 0;
+    return selected.map(product => product || missing[cursor++]);
   };
 
   window.fetchCatalogCached = function() {

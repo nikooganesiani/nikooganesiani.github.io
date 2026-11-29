@@ -36,4 +36,12 @@ export class CatalogStore {
     return row ? { revision: row.revision, document: JSON.parse(row.document) } : null;
   }
   history() { return this.sql('SELECT revision, saved_at AS savedAt, saved_by AS savedBy, message FROM catalog_history ORDER BY revision DESC LIMIT 50'); }
+
+  exportHistory() {
+    return this.sql('SELECT revision, saved_at AS savedAt, saved_by AS savedBy, message FROM catalog_history ORDER BY revision DESC');
+  }
+
+  revisionJson(revision) {
+    return this.sql('SELECT document FROM catalog_history WHERE revision = ?', revision)[0]?.document;
+  }
 }
