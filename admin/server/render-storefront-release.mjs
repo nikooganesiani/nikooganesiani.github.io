@@ -50,12 +50,14 @@ export async function renderStorefrontRelease({
   if (indexSearch) for (const catalog of Object.values(catalogs)) catalog._enkaPublication.search = true;
   if (includePublicData) catalogs.ka._enkaPublication.homeSnapshot = id + ':' + now;
   const offers = offerSecret ? await prepareOrderOffers(catalogs, id, offerSecret, dataProductIds) : {};
-  const virtualProducts = {
-    georgian: [], localized: [], selectedIds: storefrontProductIds(routes), catalogText: routes?.includes('/llms-full.txt')
-  };
-  await generatePages({ catalogs, root, now, virtualProducts });
   const productsFile = join(output, 'generated-products.json');
-  await writeFile(productsFile, JSON.stringify({ georgian: virtualProducts.georgian, localized: virtualProducts.localized }));
+  {
+    const virtualProducts = {
+      georgian: [], localized: [], selectedIds: storefrontProductIds(routes), catalogText: routes?.includes('/llms-full.txt')
+    };
+    await generatePages({ catalogs, root, now, virtualProducts });
+    await writeFile(productsFile, JSON.stringify({ georgian: virtualProducts.georgian, localized: virtualProducts.localized }));
+  }
   const routePlan = join(output, 'routes.json');
   const inventoryFile = join(output, 'inventory.json');
   const shelves = productShelfGroups(catalogs.ka.products);
@@ -87,6 +89,15 @@ export async function renderStorefrontRelease({
     fragments: shelfFiles.flatMap(shelf => shelf.variants.map(({ file }) => ({ file, locale: shelf.locale, origin: site })))
   });
   const buildAssets = optimizeSite(output, { compressedHtml, sharedBrowserData });
+  return collectPreparedStorefrontArtifacts(output, inventory, {
+    root, site, buildAssets, shelfFiles, compressedHtml, sharedProductShelves,
+    publicData: includePublicData && { catalogs, dataProductIds, now, offers }
+  });
+}
+
+export async function collectPreparedStorefrontArtifacts(output, inventory, {
+  root, site, buildAssets, shelfFiles, compressedHtml, sharedProductShelves, publicData
+}) {
   const artifacts = {};
   const readArtifact = async (route, file) => {
     const extension = file.slice(file.lastIndexOf('.'));
@@ -125,12 +136,14 @@ export async function renderStorefrontRelease({
   const languages = JSON.parse(await readFile(join(root, '_data/i18n.json'), 'utf8'));
   for (const url of Object.values(languages)) await readArtifact(url, url.slice(1));
   await readArtifact('/assets/js/global/order-intake.js', 'assets/js/global/order-intake.js');
-  const publicArtifacts = includePublicData ? { ...artifacts, ...storefrontDataArtifacts(catalogs, site, dataProductIds, now) } : artifacts;
+  const publicArtifacts = publicData
+    ? { ...artifacts, ...storefrontDataArtifacts(publicData.catalogs, site, publicData.dataProductIds, publicData.now) }
+    : artifacts;
   for (const artifact of Object.values(publicArtifacts)) {
     if (artifact.bodyPath || artifact.encoding) continue;
     if (Buffer.byteLength(artifact.body) < 512) continue;
     artifact.body = gzipSync(artifact.body);
     artifact.encoding = 'gzip';
   }
-  return { ...publicArtifacts, ...(includePublicData ? offers : {}) };
+  return { ...publicArtifacts, ...publicData?.offers };
 }

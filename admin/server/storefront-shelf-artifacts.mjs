@@ -38,7 +38,8 @@ export async function storefrontProductPageArtifact(bodyPath, source) {
     start = marker.index + marker[0].length;
   }
   parts.push(markup.slice(start));
-  const shelves = references.map(([, path]) => path);
+  // A substring of the markup can retain the entire page through the route manifest.
+  const shelves = references.map(([, path]) => Buffer.from(path).toString());
   const { body, lengths } = pack(parts);
   // The render directory is private to this publication. Keep one copy of each page on disk.
   await writeFile(bodyPath, body);
