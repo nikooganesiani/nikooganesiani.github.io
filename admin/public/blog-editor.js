@@ -18,7 +18,7 @@ const statusBadge = status => `<span class="blog-status" data-status="${status}"
 const dateLabel = date => date ? new Intl.DateTimeFormat(getLocale(), { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(date + 'T00:00:00Z')) : '';
 const contains = (values, query) => values.join(' ').toLowerCase().includes(query.trim().toLowerCase());
 
-export function createBlogEditor({ state, markDirty, toast, confirmMessage, studioMedia, icon }) {
+export function createBlogEditor({ state, markDirty, toast, confirmMessage, studioMedia, icon, loadPlacementCatalog }) {
   const root = document.querySelector('#blog-view');
   const button = (label, attr, style = 'secondary', name = '') =>
     `<button type="button" class="button ${style}" ${attr}>${name ? icon(name) : ''}${l(label)}</button>`;
@@ -75,6 +75,7 @@ export function createBlogEditor({ state, markDirty, toast, confirmMessage, stud
       matchOpen = false;
       removedBlock = undefined;
     }
+    if (panel === 'placements' && state.catalogPage) panel = 'content';
     const article = current();
     root.innerHTML = article ? renderArticle(article) : renderLibrary();
     if (article && changedArticle) window.scrollTo(0, 0);
@@ -547,6 +548,10 @@ export function createBlogEditor({ state, markDirty, toast, confirmMessage, stud
       return;
     }
     if (blogPanel || blogLocale || blogPreviewKind || blogPreviewSize || blogPlacement) {
+      if (blogPanel === 'placements' && state.catalogPage) {
+        try { await loadPlacementCatalog(); } catch { return; }
+        if (location.hash !== '#blog/' + article.id) return;
+      }
       if (blogPanel) panel = blogPanel;
       if (blogLocale) locale = blogLocale;
       if (blogPreviewKind) previewKind = blogPreviewKind;

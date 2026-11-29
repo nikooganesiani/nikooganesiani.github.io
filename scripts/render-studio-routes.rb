@@ -4,6 +4,7 @@ require "json"
 require "jekyll"
 require "pathname"
 require "set"
+require "stringio"
 require "zlib"
 require "fileutils"
 
@@ -41,6 +42,22 @@ products.fetch("localized").each do |data|
 end
 def storefront_route(url)
   url.sub(%r{(^|/)index\.html$}, '\1').sub(%r{^(/(?:(?:ru|en)/)?info/.+)\.html$}, '\1')
+end
+
+def compress_storefront_html(html, route)
+  [Zlib::DEFAULT_COMPRESSION, Zlib::BEST_SPEED].each do |level|
+    buffer = StringIO.new("".b)
+    Zlib::GzipWriter.wrap(buffer, level) do |gzip|
+      gzip.mtime = 0
+      gzip.write(html)
+    end
+    packed = buffer.string
+    Zlib.gunzip(packed)
+    return packed
+  rescue Zlib::Error => error
+    warn "Retrying gzip for #{route}: #{error.message}" if level == Zlib::DEFAULT_COMPRESSION
+  end
+  abort "Cannot prepare valid gzip for #{route}"
 end
 
 # Category lists use one stable order for both full and incremental builds.
@@ -97,18 +114,16 @@ requested_routes = requested.to_set
 # collection for every popular item and related shelf on every product page.
 products_by_id = {}
 products_by_sku = {}
-products_by_category = Hash.new { |hash, key| hash[key] = [] }
-products_by_subcategory = Hash.new { |hash, key| hash[key] = [] }
 site.collections.fetch("products").docs.each do |product|
   card = product.to_liquid
   products_by_id[product.data["product_id"]] ||= card
   products_by_sku[product.data["sku"]] ||= card
-  next unless product.data["stockStatus"] == "in_stock"
-
-  Array(product.data["categories"]).each { |id| products_by_category[id] << card }
-  Array(product.data["subcategories"]).each { |id| products_by_subcategory[id] << card }
 end
 site.data["studio_render"] = { "products" => products_by_id, "skus" => products_by_sku }
+related_categories = plan.fetch("related_categories")
+related_subcategories = plan.fetch("related_subcategories")
+related_size = plan.fetch("related_size")
+shared_shelf_routes = plan.fetch("shared_shelf_routes", []).to_set
 requested.each do |route|
   page = by_route.fetch(route)
   next unless page.respond_to?(:data) && page.data["layout"] == "product"
@@ -116,24 +131,41 @@ requested.each do |route|
   id = page.data["product_id"]
   category = Array(page.data["categories"]).first
   subcategory = Array(page.data["subcategories"]).first
-  subcategory_cards = products_by_subcategory[subcategory].first(13)
-  category_cards = products_by_category[category].first(13)
-  page.data["studio_related_subcategory"] = subcategory_cards.reject { |card| card["product_id"] == id }.first(12)
-  page.data["studio_related_category"] = category_cards.reject { |card| card["product_id"] == id }.first(12)
+  subcategory_ids = related_subcategories.fetch(subcategory, []).reject { |candidate| candidate == id }.first(related_size)
+  category_ids = related_categories.fetch(category, []).reject { |candidate| candidate == id }.first(related_size)
+  page.data["studio_related_subcategory"] = subcategory_ids.filter_map { |candidate| products_by_id[candidate] }
+  page.data["studio_related_category"] = category_ids.filter_map { |candidate| products_by_id[candidate] }
+  locale = page.data["storefront_locale"] || "ka"
+  {
+    "studio_subcategory_shelf" => "/_shelves/#{locale}/subcategory/#{category}/#{subcategory}",
+    "studio_category_shelf" => "/_shelves/#{locale}/category/#{category}",
+    "studio_popular_shelf" => "/_shelves/#{locale}/popular"
+  }.each do |key, shelf|
+    page.data[key] = shelf if shared_shelf_routes.include?(shelf)
+  end
 end
 
+canonical_link = Liquid::Template.parse("{{ canonical | absolute_url }}")
 inventory = by_route.map do |route, document|
   data = document.respond_to?(:data) ? document.data : {}
+  canonical = data["canonical_path"] || document.url
+  file = Pathname.new(document.destination(site.dest)).relative_path_from(Pathname.new(site.dest)).to_s
   {
     "route" => route,
-    "canonical" => data["canonical_path"] || document.url,
-    "locale" => data["storefront_locale"] || data["lang"] || "ka",
-    "file" => Pathname.new(document.destination(site.dest)).relative_path_from(Pathname.new(site.dest)).to_s,
+    "canonical" => canonical,
+    "canonicalUrl" => file.end_with?(".html") ? canonical_link.render!({ "canonical" => canonical }, registers: { site: site }) : nil,
+    "locale" => data["storefront_locale"] || data["blog_locale"] || "ka",
+    "noindex" => data["robots"].to_s.match?(/\bnoindex\b/i),
+    "file" => file,
     "selected" => requested_routes.include?(route)
   }
 end
 
 payload = site.site_payload
+shared_shelves = plan.fetch("shared_shelves", [])
+FileUtils.mkdir_p(File.join(destination, "_shared-shelves")) unless shared_shelves.empty?
+price_products = plan.fetch("price_products", []).to_set
+inventory_by_route = inventory.to_h { |entry| [entry.fetch("route"), entry] } unless price_products.empty?
 Jekyll::Hooks.trigger :site, :pre_render, site, payload
 requested.each do |route|
   document = by_route.fetch(route)
@@ -143,15 +175,35 @@ requested.each do |route|
     document.trigger_hooks(:post_render)
   end
   target = document.destination(site.dest)
+  if inventory_by_route && target.end_with?(".html") && document.respond_to?(:renderer)
+    ids = document.output.scan(/\bdata-product-id="([a-zA-Z0-9_-]+)"/).flatten
+    ids << document.data["product_id"]
+    selected_ids = ids.select { |id| price_products.include?(id) }.uniq
+    inventory_by_route.fetch(route)["priceProducts"] = selected_ids unless selected_ids.empty?
+  end
   if plan["compressed_html"] && target.end_with?(".html") && document.respond_to?(:renderer)
     FileUtils.mkdir_p(File.dirname(target))
-    Zlib::GzipWriter.open(target + ".gz") do |gzip|
-      gzip.mtime = 0
-      gzip.write(document.output)
-    end
+    File.binwrite(target + ".gz", compress_storefront_html(document.output, route))
     document.output = nil
   else
     document.write(site.dest)
+  end
+end
+shared_shelves.each do |shelf|
+  shelf.fetch("variants").each do |variant|
+    owner = variant["owner"]
+    candidates = shelf.fetch("candidates").reject { |candidate| candidate == owner }.first(shelf.fetch("cap"))
+    filename = File.basename(variant.fetch("file"), ".fragment") + ".html"
+    page = Jekyll::PageWithoutAFile.new(site, site.source, "_shared-shelves", filename)
+    page.data.merge!(
+      "storefront_locale" => shelf.fetch("locale"), "studio_product_shelf" => true,
+      "studio_shelf_kind" => shelf.fetch("kind"), "studio_shelf_category" => shelf["category"],
+      "studio_shelf_subcategory" => shelf["subcategory"], "product_id" => owner,
+      "studio_shelf_cards" => candidates.map { |id| products_by_id.fetch(id) }
+    )
+    page.content = "{% include product/published-shelf.html %}"
+    page.renderer.payload = payload
+    File.binwrite(File.join(destination, variant.fetch("file")), page.renderer.run)
   end
 end
 Jekyll::Hooks.trigger :site, :post_render, site, payload

@@ -1,6 +1,6 @@
 {% assign popular_list = site.data.popular_items.items | default: site.data.popular_items %}
 {% if popular_list and popular_list.size > 0 %}
-<section class="{% if page.collection == 'products' or page.layout == 'product' %} mt-0 {% else %} mt-8 {% endif %}" id="popularSection" aria-labelledby="popularTitle" data-popular-ids="{{ popular_list | join: ',' | escape }}">
+<section class="{% if page.collection == 'products' or page.layout == 'product' or page.studio_product_shelf %} mt-0 {% else %} mt-8 {% endif %}" id="popularSection" aria-labelledby="popularTitle" data-popular-ids="{{ popular_list | join: ',' | escape }}">
   <div class="flex items-center justify-between gap-5 mb-6 max-[768px]:mb-5">
     <h2 id="popularTitle" class="m-0 text-[color:light-dark(#26303e,var(--color-night-ink))] text-[length:22px] font-semibold tracking-[-.025em] leading-[1.4] max-[768px]:text-[length:21px]">პოპულარული</h2>
     <div class="flex gap-2 max-[768px]:hidden" aria-label="პოპულარული პროდუქტების ნავიგაცია">

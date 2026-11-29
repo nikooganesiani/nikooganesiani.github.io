@@ -2,10 +2,16 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { gzipSync, gunzipSync } from 'node:zlib';
 import { storefrontRoutePlan } from '../server/storefront-route-plan.mjs';
+import { changedStorefrontShelves } from '../server/product-shelf-plan.mjs';
 import { categoryBrowseSize } from '../../workers/storefront/category-browse.mjs';
 import { publicationDispatcher } from '../server/dispatch-publication.mjs';
+import { publicationRetryDue } from '../public/publication-state.js';
+import { newArticle } from '../public/blog-model.js';
 import { storefrontSitemaps } from '../server/storefront-sitemap.mjs';
+import { catalogFromStudio, storefrontDataArtifacts } from '../server/storefront-data.mjs';
+import { storeEngine } from '../public/model.js';
 import { serveStorefrontRelease } from '../../workers/storefront/release-reader.mjs';
 import { serveStorefrontSearch } from '../../workers/storefront/search.mjs';
 import { prepareOrderOffers, storefrontOrderOffer } from '../../workers/storefront/order-offers.mjs';
@@ -22,7 +28,8 @@ test('Publication dispatch can restart an expired build without interrupting an 
   let requests = 0;
   const dispatch = publicationDispatcher(
     { repository: 'test/storefront', reference: 'release', token: 'fixture', environment: 'staging' },
-    async (_url, request) => {
+    async (url, request) => {
+      assert.equal(new Request(url, request).redirect, 'manual', 'Cloudflare Workers must never follow a GitHub redirect');
       assert.deepEqual(JSON.parse(request.body), {
         ref: 'release', inputs: { target: 'staging', template_version: 'queued-template' }
       });
@@ -35,7 +42,23 @@ test('Publication dispatch can restart an expired build without interrupting an 
   assert.equal(requests, 0);
   await dispatch({ stage: 'building', lease_until: '2000-01-01T00:00:00Z', template_version: 'queued-template' });
   await dispatch({ stage: 'prepared', lease_until: '2000-01-01T00:00:00Z', template_version: 'queued-template' });
-  assert.equal(requests, 2);
+  await dispatch({ stage: 'queued', template_version: 'queued-template' });
+  assert.equal(requests, 3);
+});
+
+test('Publication retry waits for each dispatch without disturbing a running build', () => {
+  const requested_at = '2026-11-29T08:00:00Z';
+  const initialDispatch = Date.parse(requested_at);
+  const retryDispatch = initialDispatch + 600_000;
+  const queued = { stage: 'queued', requested_at };
+  assert.equal(publicationRetryDue(queued, undefined, retryDispatch - 1), false);
+  assert.equal(publicationRetryDue(queued, initialDispatch, retryDispatch), true);
+  assert.equal(publicationRetryDue(queued, retryDispatch, retryDispatch), false);
+  assert.equal(publicationRetryDue(queued, retryDispatch, retryDispatch + 600_000), true);
+  const building = { stage: 'building', lease_until: '2026-11-29T09:00:00Z' };
+  assert.equal(publicationRetryDue(building, initialDispatch, retryDispatch), false);
+  assert.equal(publicationRetryDue(building, initialDispatch, Date.parse(building.lease_until)), true);
+  assert.equal(publicationRetryDue({ ...building, stage: 'published' }, initialDispatch, Date.parse(building.lease_until)), false);
 });
 
 test('A sitemap with more than 50,000 entries is published behind the existing sitemap URL', () => {
@@ -49,6 +72,43 @@ test('A sitemap with more than 50,000 entries is published behind the existing s
   assert.equal([...maps['/sitemap-2.xml'].matchAll(/<url>/g)].length, 1);
 });
 
+test('Homepage data keeps campaign and curated cards exact while limiting the discovery pool', () => {
+  const now = Date.parse('2026-11-29T08:00:00Z');
+  const saleStarts = now + 60_000;
+  const products = Array.from({ length: 1000 }, (_, index) => ({
+    id: 'item-' + index, sku: String(index), name: 'Item ' + index, price: '49', oldPrice: '', images: [],
+    categories: ['section-' + (index % 5)], subcategories: ['topic-' + (index % 11)], specs: { Color: 'White' },
+    description: 'Description for the product page'
+  }));
+  const curated = { id: 'selection', type: 'products', enabled: true, limit: 2, productIds: ['item-998', 'item-999'] };
+  const store = {
+    heroes: [], categories: [], strings: { Hello: { ru: 'Привет', en: 'Hello' } },
+    home: [curated, { enabled: true, type: 'campaign' }, { enabled: true, type: 'recommendations' }],
+    campaigns: [{
+      id: 'sale', enabled: true, percent: 20, startsAt: new Date(saleStarts).toISOString(), showRow: true,
+      productIds: ['item-997'], excludeIds: []
+    }]
+  };
+  const catalogs = catalogFromStudio({ catalog: { products }, attributes: {}, translations: {}, store }, { id: 'scale', revision: 4, now });
+  catalogs.ka._enkaPublication.homeSnapshot = 'scale:' + now;
+  const artifacts = storefrontDataArtifacts(catalogs, 'https://storefront.example', new Set(), now);
+  const home = JSON.parse(artifacts['/v1/home?lang=ru'].body);
+  assert.equal(home.snapshot, 'scale:' + now);
+  assert.equal(home.recommendations.length, 320);
+  assert.equal(new Set(home.products.filter(product => home.recommendations.includes(product.id))
+    .map(product => product.subcategories[0])).size, 11);
+  assert.equal(home.products.length, 323);
+  assert.ok(!home.products.some(product => 'description' in product || 'specs' in product));
+  assert.deepEqual(home.store.strings, { Hello: { ru: 'Привет' } });
+  assert.deepEqual(storeEngine.homeProducts(curated, home.products, store).products.map(product => product.id), curated.productIds);
+  const rowsAt = (list, time) => storeEngine.rows(storeEngine.applyProducts(list, store, time), store, time)
+    .flatMap(row => row.products.map(({ id, price }) => ({ id, price })));
+  assert.deepEqual(rowsAt(home.products, now), []);
+  assert.deepEqual(rowsAt(home.products, saleStarts), rowsAt(products, saleStarts));
+  assert.deepEqual(rowsAt(home.products, saleStarts), [{ id: 'item-997', price: '39' }]);
+  assert.equal(JSON.parse(artifacts['/catalog?lang=ru'].body).products.length, 1000);
+});
+
 test('Category HTML updates the affected page and removes pages left empty by a deletion', () => {
   const products = Array.from({ length: categoryBrowseSize * 2 + 1 }, (_, index) => ({
     id: 'item-' + String(index).padStart(4, '0'), categories: ['kitchen'], subcategories: ['coffee'], price: '49'
@@ -58,6 +118,7 @@ test('Category HTML updates the affected page and removes pages left empty by a 
   const removed = value => ({ kind: 'product', key: value.id, content: null });
   const pageTwoProduct = products[categoryBrowseSize + 7];
   const changed = storefrontRoutePlan(catalog, [{ before: row({ ...pageTwoProduct, price: '55' }), after: row(pageTwoProduct) }]);
+  assert.ok(changed.routes.includes('/llms-full.txt'), 'The full catalog text includes the current product price');
   assert.deepEqual(changed.routes.filter(route => route.startsWith('/category/') && route.includes('_browse')),
     ['/category/kitchen/_browse/2/', '/category/kitchen/coffee/_browse/2/', '/category/_browse/2/']);
   assert.equal(changed.removed.length, 0);
@@ -68,6 +129,90 @@ test('Category HTML updates the affected page and removes pages left empty by a 
   assert.ok(deletion.removed.includes('/en/category/kitchen/coffee/_browse/3/'));
   assert.ok(deletion.removed.includes('/category/_browse/3/'));
   assert.ok(deletion.routes.every(route => !route.endsWith('_browse/3/')));
+});
+
+test('Blog publishing refreshes article cards and archives only when their content changes', () => {
+  const products = [{ id: 'kettle', categories: ['kitchen'] }, { id: 'washer', categories: ['homecare'] }];
+  const previous = { ...newArticle(), slug: 'kettle-guide', status: 'published' };
+  previous.placements.categoryIds = ['kitchen'];
+  previous.editions.ka.blocks = [{ type: 'paragraph', text: 'Previous article body' }];
+  previous.editions.ru.enabled = true;
+  const entry = article => ({ kind: 'article', key: article.id, content: { value: article } });
+  const publish = (article, before = previous, blog = [article]) => storefrontRoutePlan(
+    { catalog: { products }, blog }, [{ before: entry(before), after: entry(article) }]
+  );
+
+  const newBody = structuredClone(previous);
+  newBody.editions.ka.blocks[0].text = 'New article body';
+  assert.deepEqual(publish(newBody), {
+    routes: ['/', '/ru/', '/en/', '/blog/kettle-guide/', '/ru/blog/kettle-guide/', '/sitemap.xml'], removed: []
+  });
+
+  const moved = structuredClone(newBody);
+  moved.placements.categoryIds = ['homecare'];
+  moved.editions.ru.enabled = false;
+  const changed = publish(moved);
+  assert.ok(changed.routes.includes('/product/kettle/'));
+  assert.ok(changed.routes.includes('/en/product/washer/'));
+  assert.ok(changed.routes.includes('/ru/blog/'));
+  assert.ok(!changed.routes.includes('/ru/blog/kettle-guide/'));
+  assert.deepEqual(changed.removed, ['/ru/blog/kettle-guide/']);
+
+  const archived = { ...moved, status: 'archived' };
+  assert.deepEqual(publish(archived, moved), { routes: null, removed: [] }, 'Shared links change when the archive disappears');
+  const other = { ...newArticle(), slug: 'other-guide', status: 'published' };
+  const retained = publish(archived, moved, [archived, other]);
+  assert.deepEqual(retained.removed, ['/blog/kettle-guide/']);
+  assert.ok(retained.routes.includes('/product/washer/'));
+  assert.ok(!retained.routes.includes('/blog/other-guide/'));
+});
+
+test('Product changes refresh related articles when the product details displayed there change', () => {
+  const product = { id: 'kettle', name: 'Kettle', price: '49' };
+  const article = { ...newArticle(), slug: 'kettle-guide', status: 'published' };
+  article.placements.productIds = [product.id];
+  article.editions.en.enabled = true;
+  const row = value => ({ kind: 'product', key: product.id, position: 1, content: { value } });
+  const publish = current => storefrontRoutePlan({ catalog: { products: [current] }, blog: [article] }, [
+    { before: row(product), after: row(current) }
+  ]).routes;
+  assert.ok(!publish({ ...product, price: '69' }).includes('/blog/kettle-guide/'));
+  assert.ok(publish({ ...product, name: 'Electric kettle' }).includes('/en/blog/kettle-guide/'));
+});
+
+test('Product edits refresh shelves only where the old or new card is visible', () => {
+  const items = Array.from({ length: 14 }, (_, index) => ({
+    id: 'kettle-' + String(index).padStart(2, '0'), price: '49', categories: ['coffee'], subcategories: ['kettles']
+  }));
+  const kettle = { ...items[0], id: 'kettle' };
+  const iron = { id: 'iron', sku: 'IRON', price: '79', categories: ['laundry'] };
+  const products = [kettle, ...items, iron];
+  const row = value => ({ kind: 'product', key: value.id, content: { value } });
+  const edit = (before, after, popular = []) => storefrontRoutePlan({
+    catalog: { products: products.map(product => product.id === before.id ? after : product) }
+  }, [{ before: row(before), after: row(after) }], popular).routes;
+
+  const regular = edit(items[0], { ...items[0], price: '69' });
+  assert.ok(regular.includes('/en/product/kettle-01/'));
+  assert.ok(!regular.includes('/product/iron/'));
+  const displaced = edit(items[0], { ...items[0], stockStatus: 'out_of_stock' });
+  assert.ok(displaced.includes('/ru/product/kettle-13/'), 'Neighbors gain a replacement');
+  const outside = edit(kettle, { ...kettle, price: '69' });
+  assert.ok(!outside.includes('/product/kettle-01/'), 'The shared shelf omits the card beyond its limit');
+  const popular = edit(iron, { ...iron, price: '89' }, ['IRON']);
+  assert.ok(popular.includes('/en/product/kettle/'));
+  const reassigned = edit(iron, { ...iron, sku: 'OTHER' }, ['IRON']);
+  assert.ok(reassigned.includes('/ru/product/kettle/'), 'Removing a popular SKU refreshes the shelf');
+
+  const next = { ...iron, price: '89' };
+  const document = { catalog: { products: [...products.slice(0, -1), next] } };
+  const changes = [{ before: row(iron), after: row(next) }];
+  const part = storefrontRoutePlan(document, changes, ['IRON'], { sharedProductShelves: true });
+  assert.deepEqual(part.routes.filter(route => route.startsWith('/product/')), ['/product/iron/']);
+  assert.deepEqual([...changedStorefrontShelves(document.catalog.products, changes, ['IRON'])], [
+    '/_shelves/ka/category/laundry', '/_shelves/ka/popular', '/_shelves/ru/category/laundry', '/_shelves/ru/popular',
+    '/_shelves/en/category/laundry', '/_shelves/en/popular'
+  ]);
 });
 
 test('Public category reads are pinned to the active release and never reuse prices across a scheduled window', async () => {
@@ -108,10 +253,83 @@ test('Public category reads are pinned to the active release and never reuse pri
   assert.equal(upstream.length, 3);
 });
 
+test('An inherited product page serves the prepared shelves from its active release and time window', async () => {
+  const objects = new Map();
+  const bucket = {
+    async put(key, value) {
+      const bytes = Buffer.from(value);
+      const etag = `${key}-${objects.size}`;
+      objects.set(key, { bytes, etag });
+      return { etag };
+    },
+    async get(key) {
+      const value = objects.get(key);
+      return value && {
+        etag: value.etag,
+        body: new Response(value.bytes).body,
+        arrayBuffer: () => new Response(value.bytes).arrayBuffer(),
+        json: () => JSON.parse(value.bytes)
+      };
+    }
+  };
+  const itemPath = '/en/product/kettle/';
+  const popularPath = '/_shelves/en/popular';
+  const categoryPath = '/_shelves/en/category/coffee';
+  const parts = ['<!doctype html><title>Kettle</title><main>', '<hr>', '</main>'];
+  const gzipped = (pieces, startsAt = null) => {
+    const segments = pieces.map(piece => gzipSync(piece));
+    return { artifact: { ...variant(Buffer.concat(segments), undefined, startsAt), encoding: 'gzip' },
+      lengths: segments.map(segment => segment.length) };
+  };
+  const { artifact: page, lengths } = gzipped(parts);
+  page.pageSections = { lengths, shelves: [categoryPath, popularPath] };
+  const shelf = (pieces, excluded = {}, at = null) => {
+    const { artifact, lengths } = gzipped(pieces, at);
+    return { ...artifact, shelfBundle: { lengths, excluded } };
+  };
+  const write = (id, parent, routes) => prepareStorefrontRelease(bucket, {
+    id, parent, routes, draftRevision: parent ? 2 : 1, templateVersion: 'compiled-shelves'
+  });
+
+  await assert.rejects(write('incomplete', null, { [itemPath]: [page] }), /missing a prepared shelf/);
+  const baseline = await write('baseline', null, {
+    [itemPath]: [page],
+    [categoryPath]: [shelf(['<article>Kettle</article>', '<article>Coffee scale</article>'], { kettle: 1 })],
+    [popularPath]: [shelf(['<article>Popular 49</article>'])]
+  });
+  const first = await activateStorefrontRelease(bucket, baseline.id, null);
+  const get = (at, headers, method = 'GET', path = itemPath) => serveStorefrontRelease(
+    new Request('https://storefront.example' + path, { method, headers }), bucket, { now: at }
+  );
+  const initialHTML = '<!doctype html><title>Kettle</title><main><article>Coffee scale</article><hr><article>Popular 49</article></main>';
+  const initial = await get(1000);
+  assert.equal(await initial.text(), initialHTML);
+  assert.equal((await get(1000, {}, 'GET', popularPath)).status, 404);
+  assert.equal((await get(1000, { 'If-None-Match': initial.headers.get('ETag') })).status, 304);
+  const gzippedResponse = await get(1000, { 'Accept-Encoding': 'gzip' });
+  assert.equal(gzippedResponse.headers.get('Content-Encoding'), 'gzip');
+  assert.equal(gunzipSync(await gzippedResponse.bytes()).toString(), initialHTML);
+  assert.equal((await get(1000, {}, 'HEAD')).body, null);
+
+  await assert.rejects(write('no-shelf', first.id, { [popularPath]: null }), /inherited/);
+  const later = await write('updated', first.id, {
+    [popularPath]: [shelf(['<article>Popular 69</article>']), shelf(['<article>Popular 39</article>'], {}, 2000)]
+  });
+  const active = await activateStorefrontRelease(bucket, later.id, first);
+  const updated = await get(1000, { 'If-None-Match': initial.headers.get('ETag') });
+  assert.equal(updated.status, 200);
+  assert.equal(await updated.text(), initialHTML.replace('49', '69'));
+  const during = await get(2000, { 'If-None-Match': updated.headers.get('ETag') });
+  assert.equal(during.status, 200);
+  assert.equal(await during.text(), initialHTML.replace('49', '39'));
+  await rollbackStorefrontRelease(bucket, active);
+  assert.equal(await (await get(2000)).text(), initialHTML);
+});
+
 test('R2 releases switch without serving an old 404 and can be restored', async () => {
   const miniflare = new Miniflare(convertV4MiniflareOptions({
     modulesRoot: fileURLToPath(workerDirectory),
-    modules: ['worker.mjs', 'release-reader.mjs', 'release-storage.mjs', 'search.mjs', 'category-browse.mjs'].map(name => ({
+    modules: ['worker.mjs', 'release-reader.mjs', 'release-storage.mjs', 'search.mjs', 'category-browse.mjs', 'product-shelf-html.mjs'].map(name => ({
       type: 'ESModule', path: fileURLToPath(new URL(name, workerDirectory))
     })),
     compatibilityDate: '2026-11-01',
@@ -131,6 +349,9 @@ test('R2 releases switch without serving an old 404 and can be restored', async 
       Object.entries(await prepareOrderOffers(catalogs, releaseId, offerSecret))
         .map(([route, artifact]) => [route, [{ startsAt: null, ...artifact }]])
     );
+    const core = [gzipSync('<main>'), gzipSync('</main>')];
+    const compiledShelf = gzipSync('<article>Shared shelf</article>');
+    const shelfRoute = '/_shelves/en/popular';
     const base = await prepare('initial', null, {
       ...await offerRoutes(initialOffers, 'initial'),
       '/': [variant('<h1>Previous banner</h1>')],
@@ -138,12 +359,22 @@ test('R2 releases switch without serving an old 404 and can be restored', async 
       '/assets/compiled/0000000000000000.js': [variant('old tab bundle', 'application/javascript')],
       '/category/demo/': [variant('<h1>Previous category</h1>')],
       '/category/demo/_browse/2/': [variant('<h1>Previous category, page 2</h1>')],
+      '/en/product/shared/': [{ ...variant(Buffer.concat(core)), encoding: 'gzip',
+        pageSections: { lengths: core.map(member => member.length), shelves: [shelfRoute] } }],
+      [shelfRoute]: [{ ...variant(compiledShelf), encoding: 'gzip',
+        shelfBundle: { lengths: [compiledShelf.length], excluded: {} } }],
       '/search/index.json': [variant('[]', 'application/json')],
       '/sitemap.xml': [variant('<sitemapindex/>', 'application/xml')],
       '/sitemap-1.xml': [variant('<urlset/>', 'application/xml')],
       '/v1/feed.xml': [variant('<rss/>', 'application/xml')]
     });
     const initial = await activateStorefrontRelease(bucket, base.id, null);
+    assert.equal(await (await get('/en/product/shared/', { headers: { 'Accept-Encoding': 'identity' } })).text(),
+      '<main><article>Shared shelf</article></main>');
+    const compressedPage = await fetch(new URL('/en/product/shared/', await miniflare.ready), { headers: { 'Accept-Encoding': 'gzip' } });
+    assert.equal(compressedPage.headers.get('Content-Encoding'), 'gzip');
+    assert.equal(await compressedPage.text(), '<main><article>Shared shelf</article></main>');
+    assert.equal((await get(shelfRoute)).status, 404);
     assert.equal((await get('/sitemap-1.xml')).status, 200);
     assert.match(await (await get('/category/demo/?browse=2')).text(), /Previous category, page 2/);
     const missing = await get('/product/item/');
@@ -167,6 +398,7 @@ test('R2 releases switch without serving an old 404 and can be restored', async 
       '/search/index.json': [variant('["item"]', 'application/json')],
       '/sitemap.xml': [variant('<urlset/>', 'application/xml')],
       '/v1/feed.xml': [variant('<rss><item>item</item></rss>', 'application/xml')],
+      '/v1/home?lang=ru': [variant('{"snapshot":"updated","recommendations":["item"]}', 'application/json')],
       '/catalog?lang=ru&include=blog': [variant('{"products":["item"],"_enkaBlog":[]}', 'application/json')]
     };
     let objectsWritten = 0;
@@ -226,6 +458,9 @@ test('R2 releases switch without serving an old 404 and can be restored', async 
     const catalog = await get('/catalog?include=blog&lang=ru');
     assert.deepEqual(await catalog.json(), { products: ['item'], _enkaBlog: [] });
     assert.equal(catalog.headers.get('Access-Control-Allow-Origin'), '*');
+    const home = await get('/v1/home?lang=ru');
+    assert.equal(home.headers.get('X-Enka-Publication'), 'updated');
+    assert.deepEqual(await home.json(), { snapshot: 'updated', recommendations: ['item'] });
 
     const direct = at => serveStorefrontRelease(new Request('https://storefront.example/product/item/'), bucket, { now: at });
     assert.match(await (await direct(timestamp - 1)).text(), /49 ₾/);

@@ -1,0 +1,14 @@
+{%- if page.studio_shelf_kind == 'popular' -%}
+  {%- include homepage/popular-products.html -%}
+{%- else -%}
+  {%- assign first_cat = page.studio_shelf_category -%}
+  {%- assign first_sub = page.studio_shelf_subcategory -%}
+  {%- include product/recommendation-headings.html -%}
+  {%- if page.studio_shelf_kind == 'subcategory' -%}
+    {%- capture subcat_href -%}/category/{{ first_cat | url_encode }}/{{ first_sub | url_encode }}/{%- endcapture -%}
+    {%- include product/recommendations.html prefix='subcat' heading=sub_name href=subcat_href products=page.studio_shelf_cards -%}
+  {%- else -%}
+    {%- capture cat_href -%}/category/{{ first_cat | url_encode }}/{%- endcapture -%}
+    {%- include product/recommendations.html prefix='cat' heading=cat_name href=cat_href products=page.studio_shelf_cards -%}
+  {%- endif -%}
+{%- endif -%}

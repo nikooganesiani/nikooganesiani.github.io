@@ -5,11 +5,13 @@ document.addEventListener('DOMContentLoaded', () => {
   const engine = window.enkaRecommendationEngine;
   const api = window.enkaPersonalization;
   const feed = document.getElementById('recommendationFeed');
+  const initialRows = feed.querySelector('[data-recommendation-initial]');
   const status = document.getElementById('recommendationsStatus');
   const more = document.getElementById('recommendationsMore');
   const retry = document.getElementById('recommendationsRetry');
   const t = value => window.enkaI18n?.t(value) || value;
   const esc = window.escapeHTML;
+  const staleMessage = 'ნაჩვენებია შენახული კატალოგი. ფასი და მარაგი გადაამოწმეთ პროდუქტის გვერდზე.';
   const structure = window.CATALOG_STRUCTURE || {};
   const topics = new Map();
   function updateTopics() {
@@ -26,6 +28,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // Only the incoming same-site navigation, without saving or exporting a browsing trail.
   const context = engine.navigationContext(document.referrer, location.origin, structure);
   let catalog = null;
+  let recommendationIds;
   let rows = [];
   let cursor = 0;
   let revision = 0;
@@ -98,7 +101,7 @@ document.addEventListener('DOMContentLoaded', () => {
     pagination?.disconnect();
     const lastRow = feed.lastElementChild;
     if (lastRow && cursor < rows.length) pagination?.observe(lastRow);
-    status.textContent = stale ? t('ნაჩვენებია შენახული კატალოგი. ფასი და მარაგი გადაამოწმეთ პროდუქტის გვერდზე.') : '';
+    status.textContent = stale ? t(staleMessage) : '';
     if (!rows.length) status.textContent = t('პროდუქტები ამჟამად არ არის ხელმისაწვდომი.');
     if (focus && firstHeading) { firstHeading.tabIndex = -1; firstHeading.focus({ preventScroll: true }); }
   }
@@ -113,15 +116,21 @@ document.addEventListener('DOMContentLoaded', () => {
   more.addEventListener('click', () => append(2, true));
   function rebuild() {
     if (!catalog) return;
+    if (initialRows?.contains(document.activeElement)) return;
     stopObserving(); pagination?.disconnect();
     rows = engine.rows(engine.rank(catalog, api.snapshot(), { context, popular: (root.dataset.popularIds || '').split(',') }));
     cursor = 0; revision++;
     feed.replaceChildren();
     append(4);
   }
+  initialRows?.addEventListener('focusout', () => window.requestAnimationFrame(rebuild));
   window.addEventListener('enka:personalization-change', rebuild);
   window.addEventListener('enka:store-change', () => { updateTopics(); rebuild(); });
-  window.addEventListener('enka:prices-change', event => { catalog=event.detail.products; rebuild(); });
+  window.addEventListener('enka:prices-change', event => {
+    if (window.ENKA_HOME_SNAPSHOT && !recommendationIds) return;
+    catalog = recommendationIds ? event.detail.products.filter(product => recommendationIds.has(product.id)) : event.detail.products;
+    rebuild();
+  });
   window.addEventListener('enka:personalization-choice', rebuild);
   window.addEventListener('pageshow', event => { if (event.persisted) rebuild(); });
   async function load() {
@@ -129,10 +138,17 @@ document.addEventListener('DOMContentLoaded', () => {
     loading = true; retry.hidden = true; root.setAttribute('aria-busy', 'true');
     if (!catalog) status.textContent = t('პროდუქტები იტვირთება…');
     try {
-      const data = await window.fetchCatalogCached();
-      catalog = data.products; stale = false; rebuild();
+      const data = await (window.ENKA_HOME_SNAPSHOT ? window.fetchReleaseHome() : window.fetchCatalogCached());
+      if (data.recommendations) recommendationIds = new Set(data.recommendations);
+      catalog = recommendationIds ? data.products.filter(product => recommendationIds.has(product.id)) : data.products;
+      stale = false; rebuild();
     } catch {
       stale = true;
+      if (!catalog && initialRows?.querySelector('.product-card')) {
+        status.textContent = t(staleMessage);
+        retry.hidden = false;
+        return;
+      }
       if (!catalog) {
         try { catalog = JSON.parse(document.getElementById('recommendationCatalog').textContent); } catch { /* Show the retry state below. */ }
       }

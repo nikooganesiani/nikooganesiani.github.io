@@ -114,6 +114,7 @@
     window.ENKA_STORE = {{ site.data.studio.storefrontSettings[page_locale] | default: site.data.studio.store | jsonify | replace: '<', '\u003c' }};
     {% if site.data.studio.releaseApi %}window.ENKA_RELEASE_CATALOG = true;{% endif %}
     {% if site.data.studio.releaseSearch %}window.ENKA_RELEASE_SEARCH = true;{% endif %}
+    {% if site.data.studio.homeSnapshot %}window.ENKA_SCOPED_RELEASE = true;{% if page.is_home %}window.ENKA_HOME_SNAPSHOT = {{ site.data.studio.homeSnapshot | jsonify | replace: '<', '\u003c' }};{% endif %}{% endif %}
     {% if page.is_home %}window.ENKA_BANNER_SRCSETS = {{ site.data.studio.bannerSrcsets | jsonify | replace: '<', '\u003c' }};{% endif %}
     window.ENKA_COMPANY = {{ site.data.studio.company | default: site.data.info.company | jsonify | replace: '<', '\u003c' }};
     {% unless site.studio_shared_browser_data %}

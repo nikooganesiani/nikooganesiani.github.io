@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
+const { parse } = require('parse5');
 const root = path.resolve(__dirname, '../_site');
 const cssDirectory = path.resolve(__dirname, '../assets/css');
 const cssInput = fs.readFileSync(path.join(cssDirectory, 'input.css'), 'utf8');
@@ -108,12 +109,28 @@ for (const [, resource] of html.matchAll(/(?:href|src)="(\/(?!\/)[^"#]*)"/g)) {
   assert.ok([file, file + '.html', path.join(file, 'index.html')].some(candidate => fs.existsSync(candidate)), 'Missing homepage resource: ' + resource);
   checked++;
 }
-assert.match(html, /id="recommendationFeed"[^>]*>\s*<noscript>[\s\S]*?class="product-card(?:\s|")[\s\S]*?<\/noscript>\s*<\/div>/,
-  'The recommendation feed shows static cards only with JavaScript disabled');
+const attribute = (node, name) => node.attrs?.find(item => item.name === name)?.value;
+function* descendants(node) {
+  yield node;
+  for (const child of node.childNodes || []) yield* descendants(child);
+}
+function verifyRecommendationFeed(scriptingEnabled) {
+  const document = parse(html, { scriptingEnabled });
+  const feed = [...descendants(document)].find(node => attribute(node, 'id') === 'recommendationFeed');
+  const initial = feed?.childNodes.find(node => attribute(node, 'data-recommendation-initial') !== undefined);
+  assert.ok(initial && attribute(initial, 'hidden') === undefined, 'The recommendation feed starts with visible HTML');
+  const cards = [...descendants(initial)].filter(node => node.tagName === 'article' &&
+    attribute(node, 'class')?.split(/\s+/).includes('product-card')).map(node => attribute(node, 'data-product-id'));
+  assert.ok(cards.length > 0 && cards.length <= 32 && cards.every(Boolean), 'The initial recommendation cards have a bounded set of product IDs');
+  return new Set(cards);
+}
+const initialRecommendations = verifyRecommendationFeed(true);
+assert.deepEqual(verifyRecommendationFeed(false), initialRecommendations, 'The same initial products render with and without JavaScript');
 assert.ok(!/data-personalization-controls|id="recommendationInterests"|data-recommendation-hide/.test(html), 'Homepage recommendations must not require configuring interests');
 const recommendationCatalog = JSON.parse(html.match(/id="recommendationCatalog">([\s\S]*?)<\/script>/)?.[1] || 'null');
 assert.ok(Array.isArray(recommendationCatalog) && recommendationCatalog.length > 0, 'Offline recommendations contain a valid embedded catalog');
 assert.equal(new Set(recommendationCatalog.map(product => String(product.id))).size, recommendationCatalog.length, 'Embedded recommendation IDs are unique');
+assert.deepEqual(new Set(recommendationCatalog.map(product => String(product.id))), initialRecommendations, 'Offline recommendation data matches the rendered cards');
 assert.ok(!html.includes('Halloween'), 'Outdated promo campaign on homepage');
 for (const forbidden of ['admin', 'node_modules', 'scripts', 'tests', 'vendor', '.local', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml']) {
   assert.ok(!fs.existsSync(path.join(root, forbidden)), 'Development file published: ' + forbidden);

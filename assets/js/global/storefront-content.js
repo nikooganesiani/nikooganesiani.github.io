@@ -3,6 +3,7 @@
   const engine = globalThis.EnkaStoreEngine;
   const esc = value => window.escapeHTML(value);
   let current; let products = []; let signature = JSON.stringify(window.ENKA_STORE || ''); let productSignature = ''; let timer;
+  let appliedSnapshot; let pricedAt;
   const rowMarkup = new WeakMap();
   const renderedBanners = new WeakMap();
   let fallbackStructure;
@@ -134,24 +135,41 @@
     const campaign = document.querySelector('[data-studio-campaigns]');
     if (campaign) renderRows(campaign, engine.rows(products, current), 'campaign');
   }
+  const campaignsChanged = (since, now) => current.campaigns.some(rule => engine.active(rule, since) !== engine.active(rule, now));
+  function reprice() {
+    const now = Date.now();
+    if (!appliedSnapshot || campaignsChanged(pricedAt, now)) {
+      products = engine.applyProducts(products, current, now);
+      pricedAt = now;
+      render();
+      window.dispatchEvent(new CustomEvent('enka:prices-change', { detail: { products, homeOnly: Boolean(appliedSnapshot) } }));
+    }
+    schedule();
+  }
   function schedule() {
     clearTimeout(timer);
     if(!current)return;
     const now=Date.now();const times=current.campaigns.flatMap(c=>[Date.parse(c.startsAt),Date.parse(c.endsAt)]).filter(t=>Number.isFinite(t)&&t>now);
-    if(times.length)timer=setTimeout(()=>{products=engine.applyProducts(products,current);render();window.dispatchEvent(new CustomEvent('enka:prices-change',{detail:{products}}));schedule();},Math.min(Math.max(1,Math.min(...times)-now+20),2147483647));
+    if(times.length)timer=setTimeout(reprice,Math.min(Math.max(1,Math.min(...times)-now+20),2147483647));
   }
   window.enkaStorefront = {
-    apply(store, catalogProducts, { pricesApplied = false } = {}) {
+    apply(store, catalogProducts, { pricesApplied = false, homeSnapshot } = {}) {
       if(!store || !engine)return;
       const settings = engine.storefrontSettings(store, locale());
       products=pricesApplied ? catalogProducts : engine.applyProducts(catalogProducts,settings);current=settings;
       const next=JSON.stringify(settings);
       const nextProducts=JSON.stringify(products);const first=!productSignature;
-      if(next===signature && nextProducts===productSignature)return;
+      if(next===signature && nextProducts===productSignature && homeSnapshot===appliedSnapshot)return;
       productSignature=nextProducts;
+      appliedSnapshot=homeSnapshot;
+      pricedAt=Date.now();
       const changed=next!==signature;
       if(changed){signature=next;window.ENKA_STORE=settings;window.enkaI18n?.setStore(settings);categories(settings);contacts(settings);window.dispatchEvent(new CustomEvent('enka:store-change'));}
-      render(changed || first && locale()!=='ka');schedule();
+      const renderedAt = homeSnapshot && Number(homeSnapshot.slice(homeSnapshot.lastIndexOf(':') + 1));
+      const unchangedHtml = first && homeSnapshot && homeSnapshot === window.ENKA_HOME_SNAPSHOT &&
+        Number.isFinite(renderedAt) && !changed && !campaignsChanged(renderedAt, pricedAt);
+      if (!unchangedHtml) render(changed || first && locale()!=='ka');
+      schedule();
     }
   };
   const initialBanners = document.querySelectorAll('[data-home-layout] > [data-studio-heroes]');
@@ -168,7 +186,12 @@
   document.addEventListener('DOMContentLoaded',()=>{
     if (window.ENKA_STORE) {
       current = window.ENKA_STORE;
-      if (locale() !== 'ka') categories(current);
+      if (locale() !== 'ka' && !window.ENKA_SCOPED_RELEASE) categories(current);
+    }
+    const home = document.querySelector('[data-home-layout]');
+    if (window.ENKA_SCOPED_RELEASE) {
+      if (home) window.requestAnimationFrame(() => setTimeout(() => window.fetchReleaseHome?.().catch(() => {}), 0));
+      return;
     }
     const indexedSearch = window.ENKA_RELEASE_SEARCH && /^\/(?:(?:ru|en)\/)?search\//.test(location.pathname);
     const indexedCategory = window.ENKA_RELEASE_SEARCH && /^\/(?:(?:ru|en)\/)?category(?:\/|$)/.test(location.pathname);
@@ -177,9 +200,9 @@
       return;
     }
     const refresh = () => window.fetchCatalogCached?.().catch(() => {});
-    if (document.querySelector('[data-home-layout]') && document.visibilityState === 'visible') {
+    if (home && document.visibilityState === 'visible') {
       window.requestAnimationFrame(() => setTimeout(refresh, 0));
     } else refresh();
   });
-  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&current&&productSignature){products=engine.applyProducts(products,current);render();window.dispatchEvent(new CustomEvent('enka:prices-change',{detail:{products}}));schedule();}});
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&current&&productSignature)reprice();});
 })();

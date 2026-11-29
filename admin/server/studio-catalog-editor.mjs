@@ -1,5 +1,6 @@
 import { clone, detachProductReferences, LOCALES, storeEngine, validateDocument } from '../public/model.js';
-import { applyCatalogWorkspaceSettings } from '../public/catalog-workspace.js';
+import { applyBlogWorkspaceChanges, applyCatalogWorkspaceSettings } from '../public/catalog-workspace.js';
+import { validateBlog } from '../public/blog-model.js';
 import { ApiError } from './service.mjs';
 import { changesFromStudioDocument } from './diff-studio-document.mjs';
 import { materializeStudioDocument } from './studio-document.mjs';
@@ -10,7 +11,7 @@ const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
 export async function saveCatalogWorkspace(repository, body, editor) {
-  const { expectedRevision, commandId, products, attributes, settings } = body ?? {};
+  const { expectedRevision, commandId, products, attributes, settings, articles } = body ?? {};
   const invalid = () => new ApiError(422, 'Проверьте данные черновика.');
   if (typeof commandId !== 'string' || !uuid.test(commandId) || !Number.isSafeInteger(expectedRevision) || expectedRevision < 1
     || !Array.isArray(products) || products.length > 250 || !record(attributes)
@@ -29,6 +30,10 @@ export async function saveCatalogWorkspace(repository, body, editor) {
         || new Set(settings.strings.map(item => item.source)).size !== settings.strings.length) throw invalid();
     }
   }
+  if (articles !== undefined && (!Array.isArray(articles) || articles.length > 1000
+    || articles.some(item => !record(item) || typeof item.id !== 'string' || !uuid.test(item.id)
+      || item.article !== null && (!record(item.article) || item.article.id !== item.id))
+    || new Set(articles.map(item => item.id)).size !== articles.length)) throw invalid();
 
   const ids = new Set();
   for (const item of products) {
@@ -56,6 +61,7 @@ export async function saveCatalogWorkspace(repository, body, editor) {
     if (!record(document.store)) throw invalid();
     applyCatalogWorkspaceSettings(document.store, settings);
   }
+  if (articles?.length) applyBlogWorkspaceChanges(document, articles);
 
   for (const item of products) {
     if ((existing.get(item.id) ?? 0) !== item.revision || (item.revision === 0 && item.product === null)) {
@@ -77,6 +83,7 @@ export async function saveCatalogWorkspace(repository, body, editor) {
   const { catalog, translations } = document;
   const errors = validateDocument({ catalog, translations, attributes: document.attributes }, false, { legacyLimits: false, allowEmpty: !removingScope || scope.hasOtherProduct });
   if (settings?.company || settings?.strings) errors.push(...storeEngine.storeTextErrors(document.store));
+  if (articles?.length) errors.push(...validateBlog(document.blog));
   if (!errors.length && Array.isArray(document.store?.categories)) {
     errors.push(...storeEngine.productCategoryErrors(catalog.products, document.store.categories));
     const changedProducts = new Map(catalog.products.map(product => [product.id, product]));
@@ -92,8 +99,9 @@ export async function saveCatalogWorkspace(repository, body, editor) {
   const positions = new Map(created.map((item, index) => [item.id, scope.firstPosition - (created.length - index) * 1024]));
   for (const change of changes) if (change.kind === 'product' && positions.has(change.key)) change.position = positions.get(change.key);
   if (!changes.length) return { revision: expectedRevision };
-  const settingsOnly = settings && !products.length && !Object.keys(attributes).length;
-  const message = settingsOnly ? (settings.heroes ? 'Настройки витрины' : 'Тексты и контакты магазина') : 'Карточки и переводы';
+  const metadataOnly = !products.length && !Object.keys(attributes).length;
+  const message = metadataOnly && articles?.length ? 'Редактирование блога'
+    : metadataOnly && settings ? (settings.heroes ? 'Настройки витрины' : 'Тексты и контакты магазина') : 'Карточки и переводы';
   const result = await repository.edit({ commandId, editor, message, changes, baseRevision: expectedRevision });
   return result;
 }

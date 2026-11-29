@@ -4,6 +4,22 @@ import { materializeStudioDocument, partitionStudioDocument } from '../server/st
 import { priceAndAvailabilityChanges } from '../public/product-pricing.js';
 import { catalogWorkspaceChanges, copyWorkspaceDraft, keepCatalogPage } from '../public/catalog-workspace.js';
 
+test('Blog workspace carries only changed articles when moving to the full editor', () => {
+  const first = { id: 'first', author: 'Same' };
+  const edited = { id: 'edited', author: 'Before' };
+  const removed = { id: 'removed', author: 'Delete' };
+  const created = { id: 'created', author: 'Add' };
+  const before = { catalog: { products: [] }, attributes: {}, translations: {}, blog: [first, edited, removed] };
+  const after = { ...before, blog: [first, { ...edited, author: 'After' }, created] };
+  const changes = catalogWorkspaceChanges(before, after, {});
+  assert.deepEqual(changes, { products: [], attributes: {}, articles: [
+    { id: 'edited', article: after.blog[1] }, { id: 'removed', article: null }, { id: 'created', article: created }
+  ] });
+  const full = { ...structuredClone(before), catalog: { products: [{ id: 'outside-the-page' }] } };
+  assert.deepEqual(copyWorkspaceDraft(full, changes).blog, after.blog);
+  assert.deepEqual(full.catalog.products, [{ id: 'outside-the-page' }]);
+});
+
 test('Studio backup split preserves translations, ordering, media and unknown fields', async () => {
   const longSource = 'ტექსტი '.repeat(200);
   const document = {

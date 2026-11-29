@@ -5,7 +5,7 @@ import { createBlogEditor } from './blog-editor.js';
 import { initStudioLanguage, getLocale } from './studio-i18n.js';
 import { priceAndAvailabilityChanges } from './product-pricing.js';
 import { catalogWorkspaceChanges, copyWorkspaceDraft, includeCatalogPage, keepCatalogPage } from './catalog-workspace.js';
-import { publicationLeaseExpired } from './publication-state.js';
+import { publicationRetryDue } from './publication-state.js';
 import './card-images.js';
 
 initStudioLanguage();
@@ -42,7 +42,7 @@ const STATE_NAMES = { missing: 'Нет перевода', stale: 'Оригина
 const money = value => Number.isFinite(priceOf(value)) ? new Intl.NumberFormat(getLocale(), { maximumFractionDigits: 2 }).format(priceOf(value)) + ' ₾' : '—';
 const date = value => value ? new Intl.DateTimeFormat(getLocale(), { dateStyle: 'medium', timeStyle: 'short', timeZone:'Asia/Tbilisi' }).format(new Date(value)) : t('Ещё не опубликован');
 const state = { server: null, document: null, session: null, taxonomy: [], dirty: false, busy: false, page: 1, pageSize: 8, view: 'catalog', filter: 'all', query: '', category: '', sort: 'default', product: null, editorTab: 'base', previewLocale: 'ka', originalIds: new Set() };
-const pagedViews = new Set(['catalog', 'translations', 'history', 'attributes', 'site-texts', 'settings', 'banners']);
+const pagedViews = new Set(['catalog', 'translations', 'history', 'attributes', 'site-texts', 'settings', 'banners', 'blog']);
 const studioMedia = {
   upload: uploadImage,
   uploadResponsive: (file, profile) => busy(t('Подготавливаем и загружаем изображение…'), () => uploadResponsivePhoto(file, profile)),
@@ -50,7 +50,10 @@ const studioMedia = {
   prepare: (source, profile) => busy(t('Подготавливаем миниатюры…'), () => prepareImageVariants(source, profile))
 };
 const storeEditor = createStoreEditor({ state, escape:e, markDirty, toast, confirmMessage, renderApp:render, studioMedia, icon });
-const blogEditor = createBlogEditor({ state, markDirty, toast, confirmMessage, studioMedia, icon });
+const blogEditor = createBlogEditor({
+  state, markDirty, toast, confirmMessage, studioMedia, icon,
+  loadPlacementCatalog: () => busy(t('Загружаем каталог…'), useCompleteCatalog)
+});
 let toastTimer;
 let publicationTimer;
 let pricingAttempt;
@@ -91,7 +94,7 @@ function watchPublication(id) {
         }
         return;
       }
-      if (publicationLeaseExpired(job)) {
+      if (publicationRetryDue(job, state.postgresPublication?.dispatchedAt)) {
         setPublication({ id, revision: job.draft_revision, queued: false, retryable: true });
         toast(t('Публикация требует повторной попытки'), true);
         return;
@@ -120,7 +123,18 @@ async function busy(message, operation) {
   const controls = [...$$('dialog[open] input, dialog[open] textarea, dialog[open] select, dialog[open] button')].filter(control => !control.disabled);
   controls.forEach(control => { control.disabled = true; }); updateSavebar();
   try { return await operation(); }
-  catch (error) { toast(error.message, true); if (error.status === 409) showAlert(error.message); throw error; }
+  catch (error) {
+    const dispatchStatus = error.details?.dispatch;
+    const reason = Number.isInteger(dispatchStatus) ? `GitHub HTTP ${dispatchStatus}` : {
+      configuration: t('Запуск издателя не настроен.'),
+      timeout: t('GitHub не ответил вовремя.'),
+      network: t('Не удалось связаться с GitHub.')
+    }[dispatchStatus];
+    const message = reason ? `${t(error.message)} ${reason}` : error.message;
+    toast(message, true);
+    if (error.status === 409) showAlert(error.message);
+    throw error;
+  }
   finally { state.busy = false; $('#busy-overlay').hidden = true; controls.forEach(control => { if (control.isConnected) control.disabled = false; }); updateSavebar(); }
 }
 function confirmMessage(title, text, label = t('Продолжить')) {
@@ -495,7 +509,7 @@ async function publish() {
       const result = await api('/api/publish', { method: 'POST', body: JSON.stringify(request) });
       if (result.publication) {
         const job = result.publication;
-        setPublication({ id: job.id, revision: job.draft_revision, queued: true });
+        setPublication({ id: job.id, revision: job.draft_revision, queued: true, dispatchedAt: Date.now() });
         $('#review-dialog').close();
         toast(t('Готовим страницы к публикации'));
         watchPublication(job.id);
