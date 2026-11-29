@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { storefrontRoutePlan } from '../server/storefront-route-plan.mjs';
 import { categoryBrowseSize } from '../../workers/storefront/category-browse.mjs';
 import { publicationDispatcher } from '../server/dispatch-publication.mjs';
+import { publicationRetryDue } from '../public/publication-state.js';
 import { storefrontSitemaps } from '../server/storefront-sitemap.mjs';
 import { serveStorefrontRelease } from '../../workers/storefront/release-reader.mjs';
 import { serveStorefrontSearch } from '../../workers/storefront/search.mjs';
@@ -36,7 +37,23 @@ test('Publication dispatch can restart an expired build without interrupting an 
   assert.equal(requests, 0);
   await dispatch({ stage: 'building', lease_until: '2000-01-01T00:00:00Z', template_version: 'queued-template' });
   await dispatch({ stage: 'prepared', lease_until: '2000-01-01T00:00:00Z', template_version: 'queued-template' });
-  assert.equal(requests, 2);
+  await dispatch({ stage: 'queued', template_version: 'queued-template' });
+  assert.equal(requests, 3);
+});
+
+test('Publication retry waits for each dispatch without disturbing a running build', () => {
+  const requested_at = '2026-11-29T08:00:00Z';
+  const initialDispatch = Date.parse(requested_at);
+  const retryDispatch = initialDispatch + 600_000;
+  const queued = { stage: 'queued', requested_at };
+  assert.equal(publicationRetryDue(queued, undefined, retryDispatch - 1), false);
+  assert.equal(publicationRetryDue(queued, initialDispatch, retryDispatch), true);
+  assert.equal(publicationRetryDue(queued, retryDispatch, retryDispatch), false);
+  assert.equal(publicationRetryDue(queued, retryDispatch, retryDispatch + 600_000), true);
+  const building = { stage: 'building', lease_until: '2026-11-29T09:00:00Z' };
+  assert.equal(publicationRetryDue(building, initialDispatch, retryDispatch), false);
+  assert.equal(publicationRetryDue(building, initialDispatch, Date.parse(building.lease_until)), true);
+  assert.equal(publicationRetryDue({ ...building, stage: 'published' }, initialDispatch, Date.parse(building.lease_until)), false);
 });
 
 test('A sitemap with more than 50,000 entries is published behind the existing sitemap URL', () => {

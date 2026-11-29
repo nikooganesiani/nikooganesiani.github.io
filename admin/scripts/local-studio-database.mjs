@@ -16,6 +16,7 @@ const argumentsByRpc = {
   enka_studio_legacy_history: ['p_revision'],
   enka_studio_archive_legacy_revision: ['p_revision', 'p_saved_at', 'p_saved_by', 'p_message', 'p_document'],
   enka_studio_changes: ['p_after', 'p_at_revision'],
+  enka_studio_link_skus: ['p_products'],
   enka_studio_prepare_search: ['p_revision', 'p_cards'],
   enka_studio_search_candidates: ['p_revision', 'p_locale', 'p_queries', 'p_at', 'p_limit'],
   enka_studio_storefront_listing: ['p_revision', 'p_locale', 'p_at', 'p_filters'],
@@ -61,7 +62,7 @@ export async function localStudioDatabase(erpDirectory, { operational = false } 
   const call = async (name, args) => {
     if (!Object.hasOwn(argumentsByRpc, name)) throw new Error('Unknown Studio RPC');
     const keys = name === 'enka_studio_claim_publication' && !Object.hasOwn(args, 'p_template_version') ? [] : argumentsByRpc[name];
-    const values = keys.map(key => ['p_changes', 'p_cards', 'p_document', 'p_entries', 'p_ids', 'p_filters'].includes(key) ? JSON.stringify(args[key]) : (args[key] ?? null));
+    const values = keys.map(key => ['p_changes', 'p_cards', 'p_document', 'p_entries', 'p_ids', 'p_filters', 'p_products'].includes(key) ? JSON.stringify(args[key]) : (args[key] ?? null));
     const params = values.map((_, index) => '$' + (index + 1)).join(', ');
     return (await db.query(`select public.${name}(${params}) as result`, values)).rows[0].result;
   };

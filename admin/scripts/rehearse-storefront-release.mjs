@@ -9,8 +9,9 @@ import publicCatalog from '../catalog-api-locked.mjs';
 import { PostgresStudioService } from '../server/postgres-studio-service.mjs';
 import { renderStorefrontRelease } from '../server/render-storefront-release.mjs';
 import { runStorefrontPublication } from '../server/run-storefront-publication.mjs';
+import { studioBridgeCall } from '../server/studio-bridge.mjs';
 import { handleApi } from '../server/service.mjs';
-import { importStudioBackup } from '../server/studio-repository.mjs';
+import { importStudioBackup, StudioRepository } from '../server/studio-repository.mjs';
 import {
   activateStorefrontRelease, prepareStorefrontRelease, readActiveRelease, rollbackStorefrontRelease
 } from '../../workers/storefront/release-storage.mjs';
@@ -64,8 +65,20 @@ const miniflare = new Miniflare(convertV4MiniflareOptions({
 
 let database;
 try {
-  database = await localStudioDatabase(erpDirectory);
-  const { repository } = database;
+  database = await localStudioDatabase(erpDirectory, { operational: true });
+  const { db, call } = database;
+  const repository = new StudioRepository(studioBridgeCall({
+    endpoint: 'https://studio-bridge.example', secret: 'fixture only'
+  }, async (_url, request) => {
+    const { rpc, args } = JSON.parse(request.body);
+    try {
+      return Response.json(await call(rpc, args));
+    } catch (error) {
+      if (error.code === '23505' || error.code === '40001') return Response.json({ error: error.code }, { status: 409 });
+      if (/^(22|23)/.test(error.code || '')) return Response.json({ error: error.code }, { status: 422 });
+      throw error;
+    }
+  }));
   const editor = 'isolated Studio editor';
   const imported = await importStudioBackup(repository, backup, { editor });
   const snapshot = await repository.snapshot(imported.revision);
@@ -124,7 +137,7 @@ try {
   assert.equal((await request(productRoute)).status, 404);
   let next;
   const completed = await runStorefrontPublication({
-    repository, bucket, indexSearch: true, templateVersion: 'rehearsal',
+    repository, bucket, indexSearch: true, linkErpSkus: true, templateVersion: 'rehearsal',
     getCachedSnapshot: async id => id === 'baseline' ? snapshot : null,
     build: async (document, job, changes) => {
       assert(changes && changes.length === 4, 'The usual edit must read only changed entities from PostgreSQL');
@@ -134,6 +147,13 @@ try {
     }
   });
   assert.equal(completed.stage, 'published');
+  await db.exec('reset role');
+  try {
+    const linked = await db.query("select attributes->>'site_id' as site_id, price::int from enka.products where sku = $1", [product.sku]);
+    assert.deepEqual(linked.rows, [{ site_id: productId, price: 119 }]);
+  } finally {
+    await db.exec('set role service_role');
+  }
   assert.equal((await repository.publication(publicationId)).stage, 'published');
   const published = await readActiveRelease(bucket);
   assert.equal(published.id, publicationId);
@@ -261,9 +281,32 @@ try {
   assert.match(JSON.parse(rejected.result).validationErrors.join(' '), /заполните название/);
   assert.equal((await readActiveRelease(bucket)).id, restored.id);
 
+  const conflict = await repository.edit({
+    commandId: crypto.randomUUID(), editor, message: 'Conflicting SKU rehearsal',
+    changes: [{
+      kind: 'product', key: entry.key, position: entry.position, expected_revision: invalid.revision,
+      content: { value: { ...entry.content.value, sku: 'ENKA-54-DIFFERENT' } }
+    }]
+  });
+  const conflictingJob = await repository.enqueuePublication({
+    id: crypto.randomUUID(), revision: conflict.revision, active: await readActiveRelease(bucket), editor, templateVersion: 'rehearsal'
+  });
+  const blocked = await runStorefrontPublication({
+    repository, bucket, linkErpSkus: true, templateVersion: 'rehearsal',
+    getCachedSnapshot: async () => ({ revision: snapshot.revision, entries: snapshot.entries }),
+    build: async () => ({
+      routes: { '/': [{ startsAt: null, body: 'Unpublished conflict', contentType: 'text/html' }] },
+      requiredRoutes: ['/']
+    })
+  });
+  assert.equal(blocked.id, conflictingJob.id);
+  assert.equal(blocked.stage, 'failed');
+  assert.match(JSON.parse(blocked.result).validationErrors.join(' '), /Проверьте пары ID и SKU/);
+  assert.equal((await readActiveRelease(bucket)).id, restored.id);
+
   console.log(JSON.stringify({
     previous: active.id, release: published.id, restored: restored.id,
-    artifacts: next.requiredRoutes.length, productRoute, languages: ['ka', 'ru', 'en']
+    artifacts: next.requiredRoutes.length, productRoute, languages: ['ka', 'ru', 'en'], erpSkuCreated: true, conflictingSkuBlocked: true
   }, null, 2));
 } finally {
   await database?.db.close();

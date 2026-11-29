@@ -5,7 +5,7 @@ import { createBlogEditor } from './blog-editor.js';
 import { initStudioLanguage, getLocale } from './studio-i18n.js';
 import { priceAndAvailabilityChanges } from './product-pricing.js';
 import { catalogWorkspaceChanges, copyWorkspaceDraft, includeCatalogPage, keepCatalogPage } from './catalog-workspace.js';
-import { publicationLeaseExpired } from './publication-state.js';
+import { publicationRetryDue } from './publication-state.js';
 import './card-images.js';
 
 initStudioLanguage();
@@ -91,7 +91,7 @@ function watchPublication(id) {
         }
         return;
       }
-      if (publicationLeaseExpired(job)) {
+      if (publicationRetryDue(job, state.postgresPublication?.dispatchedAt)) {
         setPublication({ id, revision: job.draft_revision, queued: false, retryable: true });
         toast(t('Публикация требует повторной попытки'), true);
         return;
@@ -506,7 +506,7 @@ async function publish() {
       const result = await api('/api/publish', { method: 'POST', body: JSON.stringify(request) });
       if (result.publication) {
         const job = result.publication;
-        setPublication({ id: job.id, revision: job.draft_revision, queued: true });
+        setPublication({ id: job.id, revision: job.draft_revision, queued: true, dispatchedAt: Date.now() });
         $('#review-dialog').close();
         toast(t('Готовим страницы к публикации'));
         watchPublication(job.id);

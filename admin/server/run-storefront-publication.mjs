@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { publicationErrors } from './service.mjs';
 import { hasLocalMedia } from './postgres-studio-service.mjs';
 import { prepareStorefrontSearch } from './prepare-storefront-search.mjs';
+import { StudioBridgeError } from './studio-bridge.mjs';
 import {
   activateStorefrontRelease, addRetiredStorefrontRoutes, prepareStorefrontRelease,
   readActiveRelease, readReleaseManifest, StorefrontActivationConflict
@@ -49,7 +50,10 @@ export async function runStorefrontPublication({
         const positions = new Map(snapshot.entries.filter(row => row.kind === 'product').map(row => [row.key, row.position]));
         await prepareStorefrontSearch(repository, job.draft_revision, snapshot.document, routes, positions);
       }
-      if (linkErpSkus) await linkProducts(repository, snapshot);
+      if (linkErpSkus) {
+        const error = await linkProducts(repository, snapshot);
+        if (error) return await repository.checkpointPublication(job, 'failed', JSON.stringify({ validationErrors: [error] }));
+      }
       await cacheSnapshot?.(job.id, { revision: snapshot.revision, entries: snapshot.entries });
       job = await repository.checkpointPublication(job, 'prepared');
     }
@@ -76,6 +80,13 @@ async function linkProducts(repository, snapshot) {
       name: product.name, price: Number(String(product.price).replace(',', '.'))
     }));
   for (let offset = 0; offset < mappings.length; offset += 100) {
-    await repository.linkSkus(mappings.slice(offset, offset + 100));
+    try {
+      await repository.linkSkus(mappings.slice(offset, offset + 100));
+    } catch (error) {
+      if (!(error instanceof StudioBridgeError)) throw error;
+      if (error.status === 409) return 'ERP: артикул уже связан с другим товаром или товар связан с другим артикулом. Проверьте пары ID и SKU.';
+      if (error.status === 422) return 'ERP: проверьте артикул, название и цену новых товаров.';
+      throw error;
+    }
   }
 }
