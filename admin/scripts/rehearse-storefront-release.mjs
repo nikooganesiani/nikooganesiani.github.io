@@ -7,10 +7,12 @@ import { buildStorefrontInWorker } from '../server/build-storefront-worker.mjs';
 import { publicationDispatcher } from '../server/dispatch-publication.mjs';
 import publicCatalog from '../catalog-api-locked.mjs';
 import { PostgresStudioService } from '../server/postgres-studio-service.mjs';
+import { prepareStorefrontSearch } from '../server/prepare-storefront-search.mjs';
 import { renderStorefrontRelease } from '../server/render-storefront-release.mjs';
 import { runStorefrontPublication } from '../server/run-storefront-publication.mjs';
 import { studioBridgeCall } from '../server/studio-bridge.mjs';
 import { handleApi } from '../server/service.mjs';
+import { patchStudioProductPricing } from '../server/studio-product-pricing.mjs';
 import { importStudioBackup, StudioRepository } from '../server/studio-repository.mjs';
 import {
   activateStorefrontRelease, prepareStorefrontRelease, readActiveRelease, rollbackStorefrontRelease
@@ -19,16 +21,25 @@ import { storefrontOrderOffer } from '../../workers/storefront/order-offers.mjs'
 import { serveStorefrontSearch } from '../../workers/storefront/search.mjs';
 import { localStudioDatabase } from './local-studio-database.mjs';
 
-const [erpDirectory, backupFile, destination] = process.argv.slice(2);
+const [erpDirectory, backupFile, destination, sourceDirectory] = process.argv.slice(2);
 if (!erpDirectory || !backupFile || !destination) {
-  throw new Error('Usage: node admin/scripts/rehearse-storefront-release.mjs <ERP checkout> <Studio backup> <scratch directory>');
+  throw new Error('Usage: node admin/scripts/rehearse-storefront-release.mjs <ERP checkout> <Studio backup> <scratch directory> [store source]');
 }
-const root = fileURLToPath(new URL('../../', import.meta.url));
+const root = sourceDirectory ? resolve(sourceDirectory) : fileURLToPath(new URL('../../', import.meta.url));
 const scratch = resolve(destination);
 await mkdir(scratch, { recursive: true });
 
 const backup = JSON.parse((await readFile(backupFile, 'utf8')).replace(/^\uFEFF/, ''));
 const initialDocument = backup.document ?? backup;
+const bulkProducts = initialDocument.catalog.products.filter(product =>
+  product.sku && !product._enkaBase && Number.isSafeInteger(Number(product.price)) && Number(product.price) > 0 &&
+  (!product.stockStatus || product.stockStatus === 'in_stock') && !(initialDocument.store.campaigns || []).some(campaign =>
+    campaign.enabled && !campaign.isTemplate && (campaign.productIds?.includes(product.id) ||
+      campaign.categoryIds?.some(id => product.categories?.includes(id)) ||
+      campaign.subcategoryIds?.some(id => product.subcategories?.includes(id)))
+  )).slice(0, 8);
+assert.equal(bulkProducts.length, 8);
+const sample = bulkProducts[0];
 const draft = structuredClone(initialDocument);
 const productId = 'enka-54-isolated-product';
 const product = {
@@ -110,12 +121,15 @@ try {
   const timestamp = '2026-11-29T00:00:00.000Z';
   const baseline = await renderStorefrontRelease({
     document: initialDocument, root, destination: await mkdtemp(join(scratch, 'baseline-')), id: 'baseline',
-    revision: imported.revision, now: Date.parse(timestamp), routes: ['/', '/404.html'], offerSecret, includePublicData: true
+    revision: imported.revision, now: Date.parse(timestamp), routes: ['/', '/404.html', `/product/${sample.id}/`], offerSecret,
+    dataProductIds: new Set(bulkProducts.map(product => product.id)), compressedHtml: true, sharedProductShelves: true
   });
   const initialRoutes = Object.fromEntries(Object.entries(baseline).map(([route, artifact]) => [route, [{ startsAt: null, ...artifact }]]));
   await prepareStorefrontRelease(bucket, {
-    id: 'baseline', draftRevision: imported.revision, templateVersion: 'rehearsal', routes: initialRoutes
+    id: 'baseline', draftRevision: imported.revision, templateVersion: 'rehearsal', routes: initialRoutes,
+    readBody: readFile, sharedProductShelves: true
   });
+  await prepareStorefrontSearch(repository, imported.revision, initialDocument, initialRoutes);
   const active = await activateStorefrontRelease(bucket, 'baseline', null);
   const productRoute = `/product/${productId}/`;
   assert.equal((await request(productRoute)).status, 404);
@@ -137,11 +151,11 @@ try {
   assert.equal((await request(productRoute)).status, 404);
   let next;
   const completed = await runStorefrontPublication({
-    repository, bucket, indexSearch: true, linkErpSkus: true, templateVersion: 'rehearsal',
+    repository, bucket, indexSearch: true, linkErpSkus: true, templateVersion: 'rehearsal', sharedProductShelves: true,
     getCachedSnapshot: async id => id === 'baseline' ? snapshot : null,
     build: async (document, job, changes) => {
       assert(changes && changes.length === 4, 'The usual edit must read only changed entities from PostgreSQL');
-      next = await buildStorefrontInWorker(document, job, changes, { root, scratch, offerSecret, indexSearch: true });
+      next = await buildStorefrontInWorker(document, job, changes, { root, scratch, offerSecret, indexSearch: true, sharedProductShelves: true });
       assert.deepEqual(Object.keys(next.routes).filter(route => route.startsWith('/_offers/current/')), ['/_offers/current/' + productId]);
       return next;
     }
@@ -238,7 +252,81 @@ try {
   assert.ok(page.products.some(item => item.id === productId && item.name === 'ENKA-54 test item' && item.price === '119'));
   assert.equal((await storefrontOrderOffer(bucket, offerSecret, { site_id: productId, quantity: 1 }, localized.offer_id)).unit_price, 119);
 
-  const restored = await rollbackStorefrontRelease(bucket, published);
+  const publishedSnapshot = await repository.snapshot(saved.revision, snapshot);
+  const priceChanges = new Map(bulkProducts.map(product => [product.id, String(Number(product.price) + 13)]));
+  const repricing = {
+    expectedRevision: saved.revision, commandId: crypto.randomUUID(),
+    products: await Promise.all(bulkProducts.map(async ({ id }) => {
+      const { revision } = await repository.entry('product', id);
+      return { id, revision, patch: { price: priceChanges.get(id), oldPrice: '' } };
+    }))
+  };
+  const revised = await patchStudioProductPricing(repository, repricing, editor);
+  assert.equal(revised.revision, saved.revision + 1);
+  assert.deepEqual(await patchStudioProductPricing(repository, repricing, editor), revised);
+  const updatedJobId = crypto.randomUUID();
+  await studio('/api/publish', 'POST', { expectedRevision: revised.revision, publicationId: updatedJobId });
+  const searchPrice = async () => {
+    const query = new URLSearchParams({ term: sample.sku });
+    const result = await serveStorefrontSearch(new Request('https://storefront.example/v1/search?' + query), {
+      STOREFRONT_RELEASES: bucket, STUDIO_SEARCH_URL: 'https://local.invalid', STUDIO_SEARCH_SECRET: 'isolated'
+    }, async (_url, { body }) => {
+      const { rpc, args } = JSON.parse(body);
+      return Response.json(await database.call(rpc, { ...args, p_limit: 120 }));
+    });
+    assert.equal(result.status, 200);
+    return (await result.json()).products.find(product => product.id === sample.id)?.price;
+  };
+  const assertPrices = async expected => {
+    const feed = await (await catalogRequest('/v1/feed.xml')).text();
+    const feedItems = new Map(feed.split('<item>').slice(1).map(item => [item.match(/<g:id>([^<]+)/)?.[1], item.split('</item>')[0]]));
+    const catalog = await (await catalogRequest('/catalog')).json();
+    const byId = new Map(catalog.products.map(product => [product.id, product]));
+    for (const [id, price] of expected) {
+      const item = feedItems.get(id);
+      const feedPrice = item?.match(/<g:sale_price>(\d+)\.00 GEL/)?.[1] ?? item?.match(/<g:price>(\d+)\.00 GEL/)?.[1];
+      assert.equal(feedPrice, price, id);
+      assert.equal(String(byId.get(id)?.price), price, id);
+    }
+    const product = await request(`/product/${sample.id}/`);
+    assert.equal(product.status, 200);
+    assert.match(await product.text(), new RegExp('data-price="' + expected.get(sample.id) + '"'));
+    assert.equal(await searchPrice(), expected.get(sample.id));
+  };
+  const originalPrices = new Map(bulkProducts.map(product => [product.id, String(Number(product.price))]));
+  const interruptedBucket = {
+    get: key => bucket.get(key),
+    put(key, ...args) {
+      if (key === 'storefront/active.json') throw new Error('Isolated interruption before activation');
+      return bucket.put(key, ...args);
+    }
+  };
+  await assert.rejects(runStorefrontPublication({
+    repository, bucket: interruptedBucket, indexSearch: true, templateVersion: 'rehearsal', sharedProductShelves: true,
+    getCachedSnapshot: async () => publishedSnapshot,
+    build: (document, job, changes) => {
+      assert.equal(changes.length, bulkProducts.length);
+      assert.ok(changes.every(({ after }) => after.kind === 'product' && priceChanges.has(after.key)));
+      return buildStorefrontInWorker(document, job, changes, { root, scratch, offerSecret, indexSearch: true, sharedProductShelves: true });
+    }
+  }), /Isolated interruption before activation/);
+  assert.equal((await repository.publication(updatedJobId)).stage, 'prepared');
+  assert.equal((await readActiveRelease(bucket)).id, published.id);
+  await assertPrices(originalPrices);
+  await db.query("update studio.publication_jobs set lease_until = clock_timestamp() - interval '1 second' where id = $1", [updatedJobId]);
+  const resumed = await runStorefrontPublication({
+    repository, bucket, indexSearch: true, templateVersion: 'rehearsal', sharedProductShelves: true,
+    build: () => assert.fail('The retry must activate the prepared release')
+  });
+  assert.equal(resumed.id, updatedJobId);
+  assert.equal(resumed.stage, 'published');
+  assert.equal(resumed.attempts, 2);
+  await assertPrices(priceChanges);
+  const bulkRestored = await rollbackStorefrontRelease(bucket, await readActiveRelease(bucket));
+  assert.equal(bulkRestored.id, published.id);
+  await assertPrices(originalPrices);
+
+  const restored = await rollbackStorefrontRelease(bucket, bulkRestored);
   assert.equal(restored.id, 'baseline');
   assert.equal((await request(productRoute)).status, 404);
   assert.equal((await studio('/api/catalog')).publishedRevision, imported.revision);
@@ -246,6 +334,13 @@ try {
   assert.equal(restoredFeed.status, 200);
   assert.equal(restoredFeed.headers.get('X-Enka-Publication'), 'baseline');
   assert.doesNotMatch(await restoredFeed.text(), new RegExp('<g:id>' + productId + '</g:id>'));
+  await db.exec('reset role');
+  try {
+    const linked = await db.query("select attributes->>'site_id' as site_id from enka.products where sku = $1", [product.sku]);
+    assert.deepEqual(linked.rows, [{ site_id: productId }]);
+  } finally {
+    await db.exec('set role service_role');
+  }
 
   const nextTemplate = await repository.enqueuePublication({
     id: crypto.randomUUID(), revision: imported.revision, active: restored, editor, templateVersion: 'next-template'
@@ -306,7 +401,8 @@ try {
 
   console.log(JSON.stringify({
     previous: active.id, release: published.id, restored: restored.id,
-    artifacts: next.requiredRoutes.length, productRoute, languages: ['ka', 'ru', 'en'], erpSkuCreated: true, conflictingSkuBlocked: true
+    artifacts: next.requiredRoutes.length, productRoute, languages: ['ka', 'ru', 'en'], erpSkuCreated: true, conflictingSkuBlocked: true,
+    bulkProducts: bulkProducts.length, resumedPreparedPublication: resumed.id, bulkRollbackVerified: true
   }, null, 2));
 } finally {
   await database?.db.close();
