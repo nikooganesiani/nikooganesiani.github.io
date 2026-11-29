@@ -2,7 +2,11 @@ const fs = require('node:fs');
 const { gunzipSync, gzipSync } = require('node:zlib');
 
 function readHtml(file) {
-  return file.endsWith('.gz') ? gunzipSync(fs.readFileSync(file)).toString('utf8') : fs.readFileSync(file, 'utf8');
+  try {
+    return file.endsWith('.gz') ? gunzipSync(fs.readFileSync(file)).toString('utf8') : fs.readFileSync(file, 'utf8');
+  } catch (error) {
+    throw new Error('Cannot read generated HTML ' + file + ': ' + error.message, { cause: error });
+  }
 }
 
 function writeHtml(file, html) {

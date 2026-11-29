@@ -4,6 +4,7 @@ require "json"
 require "jekyll"
 require "pathname"
 require "set"
+require "stringio"
 require "zlib"
 require "fileutils"
 
@@ -41,6 +42,22 @@ products.fetch("localized").each do |data|
 end
 def storefront_route(url)
   url.sub(%r{(^|/)index\.html$}, '\1').sub(%r{^(/(?:(?:ru|en)/)?info/.+)\.html$}, '\1')
+end
+
+def compress_storefront_html(html, route)
+  [Zlib::DEFAULT_COMPRESSION, Zlib::BEST_SPEED].each do |level|
+    buffer = StringIO.new("".b)
+    Zlib::GzipWriter.wrap(buffer, level) do |gzip|
+      gzip.mtime = 0
+      gzip.write(html)
+    end
+    packed = buffer.string
+    Zlib.gunzip(packed)
+    return packed
+  rescue Zlib::Error => error
+    warn "Retrying gzip for #{route}: #{error.message}" if level == Zlib::DEFAULT_COMPRESSION
+  end
+  abort "Cannot prepare valid gzip for #{route}"
 end
 
 # Category lists use one stable order for both full and incremental builds.
@@ -145,10 +162,7 @@ requested.each do |route|
   target = document.destination(site.dest)
   if plan["compressed_html"] && target.end_with?(".html") && document.respond_to?(:renderer)
     FileUtils.mkdir_p(File.dirname(target))
-    Zlib::GzipWriter.open(target + ".gz") do |gzip|
-      gzip.mtime = 0
-      gzip.write(document.output)
-    end
+    File.binwrite(target + ".gz", compress_storefront_html(document.output, route))
     document.output = nil
   else
     document.write(site.dest)
