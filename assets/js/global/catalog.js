@@ -56,10 +56,11 @@
     } catch { return '/'; }
   };
 
-  window.fetchReleaseProduct = async function(id) {
+  window.fetchReleaseProduct = async function(id, signal) {
     const url = new URL('/v1/products/' + encodeURIComponent(id), location.origin);
     if (['ru', 'en'].includes(locale)) url.searchParams.set('lang', locale);
-    const response = await fetch(url.href, { signal: AbortSignal.timeout(12000), credentials: 'omit' });
+    const timeout = AbortSignal.timeout(12000);
+    const response = await fetch(url.href, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout, credentials: 'omit' });
     if (response.status === 404) return null;
     if (!response.ok) throw new Error('Product HTTP ' + response.status);
     const product = await response.json();

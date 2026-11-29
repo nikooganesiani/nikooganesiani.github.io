@@ -2,9 +2,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-function api() {
-  const window = {};
-  vm.runInNewContext(fs.readFileSync('assets/js/main/photo-search.js', 'utf8'), { window, document: { addEventListener() {} } });
+function api(window = {}) {
+  vm.runInNewContext(fs.readFileSync('assets/js/main/photo-search.js', 'utf8'), { window, DOMException, document: { addEventListener() {} } });
   return window.PhotoSearch;
 }
 test('Photo search validates type and size before loading a model or reading an image', () => {
@@ -26,4 +25,26 @@ test('Visual ranking orders normalized embeddings and excludes unrelated or inco
   assert.equal(JSON.stringify(results.map(item => item.product.id)), '["same","similar"]');
   assert.throws(() => normalize([0, 0, 0]));
   assert.throws(() => normalize([NaN, 1]));
+});
+
+test('Photo search resolves candidates by ID and skips unavailable or replaced images in rank order', async () => {
+  const requested = [];
+  const controller = new AbortController();
+  const { rankPublished } = api({
+    productStock: value => value,
+    async fetchReleaseProduct(id, signal) {
+      assert.equal(signal, controller.signal);
+      requested.push(id);
+      if (id === 'item-0') return null;
+      return { id, images: [id === 'item-1' ? 'replaced.webp' : id + '.webp'], stockStatus: id === 'item-2' ? 'out_of_stock' : 'in_stock' };
+    }
+  });
+  const index = Array.from({ length: 30000 }, (_, number) => ({ id: 'item-' + number, image: 'item-' + number + '.webp', vector: [number < 16 ? 1 - number / 100 : 0.81] }));
+  const selection = await rankPublished([1], index, controller.signal);
+  assert.deepEqual(Array.from(selection.matches, item => item.product.id), index.slice(3, 12).map(item => item.id));
+  assert.equal(selection.staleIndex, true);
+  assert.equal(requested.length, 12);
+  controller.abort();
+  await assert.rejects(rankPublished([1], index, controller.signal), { name: 'AbortError' });
+  assert.equal(requested.length, 12);
 });

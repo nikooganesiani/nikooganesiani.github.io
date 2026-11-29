@@ -18,15 +18,41 @@
     if (a.length !== b.length) return -1;
     return a.reduce((score, value, index) => score + value * b[index], 0);
   }
-  function rank(query, candidates) {
-    const scored = candidates.map(item => ({ ...item, score: similarity(query, item.vector) }))
+  function scoreCandidates(query, candidates) {
+    return candidates.map(item => ({ ...item, score: similarity(query, item.vector) }))
       .filter(item => Number.isFinite(item.score))
       .sort((a, b) => b.score - a.score);
+  }
+  function topMatches(scored) {
     const minimum = Math.max(0.45, (scored[0]?.score || 0) - 0.15);
     return scored.filter(item => item.score >= minimum).slice(0, 9);
   }
+  const rank = (query, candidates) => topMatches(scoreCandidates(query, candidates));
+  const productPhotos = product => Array.isArray(product.images) ? product.images : [product.image];
+  const validVector = (item, length) => Array.isArray(item?.vector) && item.vector.length === length && item.vector.every(Number.isFinite);
+
+  async function rankPublished(query, items, signal) {
+    const scored = scoreCandidates(query, items.filter(item => validVector(item, query.length) && typeof item.id === 'string'));
+    const matches = [];
+    let staleIndex = false;
+    for (let offset = 0; offset < scored.length && matches.length < 9; offset += 12) {
+      if (signal.aborted) throw cancelled();
+      const minimum = Math.max(0.45, (matches[0]?.score || 0) - 0.15);
+      const batch = scored.slice(offset, offset + 12).filter(item => item.score >= minimum);
+      if (!batch.length) break;
+      const products = await Promise.all(batch.map(item => window.fetchReleaseProduct(item.id, signal)));
+      if (signal.aborted) throw cancelled();
+      for (const [index, product] of products.entries()) {
+        const item = batch[index];
+        if (!product || !productPhotos(product).includes(item.image)) { staleIndex = true; continue; }
+        if (window.productStock(product.stockStatus) !== 'out_of_stock') matches.push({ ...item, product });
+      }
+    }
+    return { matches: topMatches(matches), staleIndex };
+  }
+
   // Exposed separately so ranking and upload limits can be checked without a model download.
-  window.PhotoSearch = { validateFile, normalize, similarity, rank };
+  window.PhotoSearch = { validateFile, normalize, similarity, rank, rankPublished };
 
   let modelPromise;
   const scriptPromises = new Map();
@@ -175,36 +201,40 @@
       let deadline;
       try {
         const timeout = new Promise((_, reject) => { deadline = setTimeout(() => reject(new Error('Model download timeout')), 90000); });
+        const published = window.ENKA_RELEASE_CATALOG;
         const [model, image, catalog, index] = await Promise.race([
-          Promise.all([loadModel(), readImage(url, signal), window.fetchCatalogCached(),
+          Promise.all([loadModel(), readImage(url, signal), published ? null : window.fetchCatalogCached(),
             fetch('/assets/data/photo-search-index.json', { signal }).then(response => {
               if (!response.ok) throw new Error('Index unavailable');
               return response.json();
             })]), timeout
         ]);
-        clearTimeout(deadline); ensureActive();
+        ensureActive();
         statusTimers.forEach(clearTimeout); statusTimers = [];
         say('ვამზადებთ შედეგებს');
         const query = await embedding(model, image); ensureActive();
-        const products = catalog.products.filter(p => window.productStock(p.stockStatus) !== 'out_of_stock');
         if (index.model !== MODEL || !Array.isArray(index.items)) throw new Error('Invalid index');
-        const indexed = new Map(index.items.map(item => [item.id, item]));
-        const candidates = products.flatMap(product => {
-          const item = indexed.get(String(product.id));
-          // Exclude changed photos until the next build, rather than silently searching stale vectors.
-          const photos = Array.isArray(product.images) ? product.images : [product.image];
-          return item && photos.includes(item.image) && Array.isArray(item.vector) &&
-            item.vector.length === query.length && item.vector.every(Number.isFinite) ? [{ product, vector: item.vector }] : [];
-        });
+        let matches, staleIndex;
+        if (published) {
+          ({ matches, staleIndex } = await Promise.race([rankPublished(query, index.items, signal), timeout]));
+        } else {
+          const products = catalog.products.filter(p => window.productStock(p.stockStatus) !== 'out_of_stock');
+          const indexed = new Map(index.items.map(item => [item.id, item]));
+          const candidates = products.flatMap(product => {
+            const item = indexed.get(String(product.id));
+            return validVector(item, query.length) && productPhotos(product).includes(item.image) ? [{ product, vector: item.vector }] : [];
+          });
+          if (!candidates.length) throw new Error('Catalog images unavailable');
+          matches = rank(query, candidates);
+          staleIndex = candidates.length < products.length;
+        }
         ensureActive();
-        if (!candidates.length) throw new Error('Catalog images unavailable');
-        const matches = rank(query, candidates);
         if (!matches.length) { say('მსგავსი პროდუქტი ვერ მოიძებნა. სცადეთ პროდუქტის უფრო მკაფიო ფოტო.'); return; }
         for (const { product } of matches) resultProducts.set(String(product.id), product);
         grid.innerHTML = matches.map(item => window.createProductCardHTML(item.product, 'photo')).join('');
         window.syncFavButtons?.();
         results.hidden = false;
-        say(candidates.length < products.length ? 'ნაჩვენებია მსგავსი პროდუქტები. ზოგიერთი ფოტო ვერ დამუშავდა.' : 'ძიება დასრულდა.');
+        say(staleIndex ? 'ნაჩვენებია მსგავსი პროდუქტები. ზოგიერთი ფოტო ვერ დამუშავდა.' : 'ძიება დასრულდა.');
       } catch (error) {
         if (error.name === 'AbortError' || revision !== run) return;
         say('ფოტოთი ძიება ვერ მოხერხდა. შეამოწმეთ კავშირი ან სცადეთ სხვა ფოტო.');

@@ -87,8 +87,16 @@
     };
   }
 
-  function getCatalog() {
-    return window.fetchCatalogCached().then(function(data) { return data.products; }).catch(function(error) {
+  function getCatalog(hints) {
+    var request;
+    if (hints && window.ENKA_RELEASE_CATALOG) {
+      var ids = [...new Set([hints.id, hints.slug, hints.sku].filter(Boolean))];
+      request = ids.length ? window.fetchCatalogSelection(ids).then(products => products.filter(Boolean))
+        : window.fetchReleaseSearch(hints.name).then(data => data.products);
+    } else {
+      request = window.fetchCatalogCached().then(data => data.products);
+    }
+    return request.catch(function(error) {
       if (window.currentProduct) return [window.currentProduct];
       throw error;
     });
@@ -433,7 +441,7 @@
       btn.dataset.favBusy = '1';
       btn.classList.add('is-loading');
 
-      getCatalog()
+      getCatalog(hints)
         .then(function (catalog) {
           var product = findProduct(catalog, hints);
           if (!product) throw new Error('Product not found in catalog');
