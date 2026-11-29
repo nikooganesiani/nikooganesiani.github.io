@@ -187,6 +187,21 @@ try {
     const savedRows = await db.query('select kind::text from studio.entry_versions where revision = $1 order by kind::text', [settingsSaved.revision]);
     assert.deepEqual(savedRows.rows, [{ kind: 'company' }, { kind: 'interface_string' }]);
     edits.scopedSettings = { entries: savedRows.rows.length, bytes: Buffer.byteLength(JSON.stringify(settingEdit)) };
+    const [article] = settingsAfter.document.blog || [];
+    if (article) {
+      const articleEdit = {
+        commandId: crypto.randomUUID(), expectedRevision: settingsSaved.revision, products: [], attributes: {},
+        articles: [{ id: article.id, article: { ...article, author: 'Scoped article rehearsal' } }]
+      };
+      const articleStarted = performance.now();
+      const articleSaved = await saveCatalogWorkspace(repository, articleEdit, editor);
+      assert.deepEqual(await saveCatalogWorkspace(repository, articleEdit, editor), articleSaved);
+      const savedVersions = await db.query('select kind::text, entity_key from studio.entry_versions where revision = $1', [articleSaved.revision]);
+      assert.deepEqual(savedVersions.rows, [{ kind: 'article', entity_key: article.id }]);
+      const afterArticles = (await repository.catalogMetadata(articleSaved.revision)).document.blog;
+      assert.deepEqual(afterArticles, settingsAfter.document.blog.map(item => item.id === article.id ? articleEdit.articles[0].article : item));
+      edits.scopedArticle = { entries: savedVersions.rows.length, bytes: Buffer.byteLength(JSON.stringify(articleEdit)), elapsedMs: Math.round(performance.now() - articleStarted) };
+    }
     const recordEdit = async (label, kind, entries, changeValue) => {
       const commandId = crypto.randomUUID();
       const changes = entries.map(entry => ({

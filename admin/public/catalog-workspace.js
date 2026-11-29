@@ -44,7 +44,22 @@ export function catalogWorkspaceChanges(before, after, revisions) {
   if (strings.length) patch.settings = { ...patch.settings, strings };
   const heroes = after.store?.heroes;
   if (heroes && !sameJson(before.store?.heroes, heroes)) patch.settings = { ...patch.settings, heroes };
+  const previousArticles = new Map((before.blog || []).map(article => [article.id, article]));
+  const nextArticles = new Map((after.blog || []).map(article => [article.id, article]));
+  const articleIds = new Set([...previousArticles.keys(), ...nextArticles.keys()]);
+  const articles = [...articleIds].filter(id => !sameJson(previousArticles.get(id), nextArticles.get(id)))
+    .map(id => ({ id, article: nextArticles.get(id) ?? null }));
+  if (articles.length) patch.articles = articles;
   return patch;
+}
+
+export function applyBlogWorkspaceChanges(document, changes) {
+  const articles = new Map((document.blog || []).map(article => [article.id, article]));
+  for (const { id, article } of changes) {
+    if (article === null) articles.delete(id);
+    else articles.set(id, article);
+  }
+  document.blog = [...articles.values()];
 }
 
 export function applyCatalogWorkspaceSettings(store, settings) {
@@ -88,6 +103,7 @@ export function copyWorkspaceDraft(document, edits) {
   document.catalog.products = [...edits.products.filter(item => item.revision === 0).map(item => item.product), ...existing];
   Object.assign(document.attributes, edits.attributes);
   if (edits.settings) applyCatalogWorkspaceSettings(document.store, edits.settings);
+  if (edits.articles) applyBlogWorkspaceChanges(document, edits.articles);
   for (const item of edits.products) {
     if (!item.product) detachProductReferences(document, item.id);
     for (const locale of LOCALES) {
