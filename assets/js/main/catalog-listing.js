@@ -197,6 +197,8 @@
     let brands = new Map();
     let loaded = false;
     let pending = false;
+    let loadedQuery;
+    let pagedSearch;
     let listingRequest;
     let listingResponse;
     let listingScope;
@@ -209,6 +211,20 @@
     const cardContent = new WeakMap();
     if (search) window.EnkaSearchHistory?.trackResults(grid, card => cardContent.get(card)?.product);
     const cardMotion = new WeakMap();
+
+    const usesPagedListing = () => indexedCategory || pagedSearch?.query === state.query;
+
+    function updateState(next) {
+      if (indexedSearch && next.query !== state.query) {
+        listingRequest?.abort();
+        listingResponse = null;
+        listingScope = null;
+        listingPages.clear();
+        loaded = false;
+        grid.replaceChildren();
+      }
+      state = next;
+    }
 
     function setProducts(raw) {
       products = prepareProducts(raw);
@@ -635,7 +651,7 @@
         sortDirection.toggleAttribute('hidden', !direction);
       }
       syncPrices(state, writePrices);
-      const remote = indexedCategory ? listingResponse : null;
+      const remote = usesPagedListing() ? listingResponse : null;
       const source = remote ? products : baseProducts(products, state);
       renderPills(source, remote?.facets);
       const hasFacets = renderFacets(state, source);
@@ -720,7 +736,7 @@
 
     function recordContext() {
       if (!window.enkaPersonalization?.allowed()) return;
-      if (state.query) (indexedCategory ? products : selectProducts(products, state)).slice(0, 3)
+      if (state.query) (usesPagedListing() ? products : selectProducts(products, state)).slice(0, 3)
         .forEach(product => window.enkaPersonalization.record('search', String(product.id)));
       else if (state.sub !== 'all') window.enkaPersonalization.record('category', 'sub:' + state.sub);
       else if (state.category !== 'all') window.enkaPersonalization.record('category', 'category:' + state.category);
@@ -741,10 +757,10 @@
       if (routeURL(next, mode) === routeURL(state, mode)) return;
       const topicChanged = ['query', 'category', 'sub'].some(key => state[key] !== next[key]);
       if (!append && !topicChanged && !modalOpen()) moveToResults();
-      state = next;
-      if (indexedCategory) {
+      updateState(next);
+      if (usesPagedListing()) {
         saveURL(historyMethod);
-        loadCategory({ append, writePrices: topicChanged || Object.hasOwn(patch, 'min') || Object.hasOwn(patch, 'max') });
+        loadListing({ append, writePrices: topicChanged || Object.hasOwn(patch, 'min') || Object.hasOwn(patch, 'max') });
         return;
       }
       render({ append, animate: true, writePrices: topicChanged || Object.hasOwn(patch, 'min') || Object.hasOwn(patch, 'max') });
@@ -799,7 +815,7 @@
       if (retryHadFocus) button.focus();
     }
 
-    async function loadCategory({ append = false, writePrices = true } = {}) {
+    async function loadListing({ append = false, writePrices = true } = {}) {
       listingRequest?.abort();
       const request = new AbortController();
       listingRequest = request;
@@ -809,7 +825,8 @@
       const scope = JSON.stringify({ ...state, page: 0, pageSize });
       const canAppend = append && scope === listingScope;
       try {
-        const data = await window.fetchReleaseListing(state, pageSize, request.signal);
+        const terms = pagedSearch?.query === state.query ? pagedSearch.terms : undefined;
+        const data = await window.fetchReleaseListing(state, pageSize, request.signal, terms);
         if (request.signal.aborted) return;
         const sameSnapshot = scope === listingScope && listingResponse?.release === data.release && listingResponse?.priceWindow === data.priceWindow;
         const continuous = canAppend && sameSnapshot && listingPages.has(data.page - 1);
@@ -822,6 +839,7 @@
         setProducts(visible.flatMap(([, page]) => page));
         brands = new Map(data.facets.brands.map(item => [item.key, item.label]));
         loaded = true;
+        loadedQuery = state.query;
         const retryHadFocus = grid.querySelector('.listing-empty')?.contains(document.activeElement);
         render({ append: continuous, animate: true, writePrices });
         if (!continuous) recordContext();
@@ -834,7 +852,7 @@
           saveURL('replaceState');
           grid.setAttribute('aria-busy', 'false');
           status.textContent = 'კატალოგი ვერ ჩაიტვირთა. სცადეთ ხელახლა.';
-        } else showListFailure(() => loadCategory());
+        } else showListFailure(() => loadListing());
       } finally {
         if (listingRequest === request) {
           listingRequest = null;
@@ -843,21 +861,21 @@
       }
     }
 
-    let loadedQuery;
     async function load() {
-      if (indexedCategory) return loadCategory();
+      if (usesPagedListing()) return loadListing();
       if (pending) return;
       pending = true;
+      const requestedQuery = state.query;
       status.textContent = 'პროდუქტები იტვირთება…';
       grid.setAttribute('aria-busy', 'true');
       const retry = grid.querySelector('.listing-empty button');
       if (retry) { retry.setAttribute('aria-disabled', 'true'); retry.textContent = 'იტვირთება…'; }
       try {
-        const requestedQuery = state.query;
         const data = indexedSearch ? await window.fetchReleaseSearch(requestedQuery) : await window.fetchCatalogCached();
-        if (indexedSearch && requestedQuery !== state.query) {
-          setTimeout(load, 0);
-          return;
+        if (indexedSearch && requestedQuery !== state.query) return;
+        if (indexedSearch && data.truncated) {
+          pagedSearch = { query: requestedQuery, terms: data.searchTerms };
+          return await loadListing();
         }
         state = resolveState(state, data?.store || window.ENKA_STORE);
         setProducts(Array.isArray(data) ? data : data?.products);
@@ -869,9 +887,10 @@
         saveURL('replaceState');
         if (retryHadFocus) grid.querySelector('.product-name, .listing-empty .listing-button')?.focus();
       } catch {
-        showListFailure(load);
+        if (!indexedSearch || requestedQuery === state.query) showListFailure(load);
       } finally {
         pending = false;
+        if (indexedSearch && state.query && requestedQuery !== state.query && !usesPagedListing()) load();
       }
     }
 
@@ -980,7 +999,7 @@
       if (pageSize === next) return;
       pageSize = next;
       if (loaded) {
-        if (indexedCategory) { loadCategory({ writePrices: false }); return; }
+        if (usesPagedListing()) { loadListing({ writePrices: false }); return; }
         render({ writePrices: false });
         saveURL('replaceState');
       }
@@ -1026,14 +1045,14 @@
     window.addEventListener('popstate', () => {
       if (modal.classList.contains('active')) window.closeAppModal(modal);
       clearTimeout(priceTimer);
-      state = readState(window.location.search, mode);
+      updateState(readState(window.location.search, mode));
       if (searchInput) searchInput.value = state.query;
-      if (indexedCategory) { loadCategory(); return; }
+      if (usesPagedListing()) { loadListing(); return; }
       render({ animate: true });
       if ((!loaded || indexedSearch && loadedQuery !== state.query) && (!search || state.query)) load();
     });
     window.addEventListener('enka:prices-change', event => {
-      if (indexedCategory) { loadCategory({ writePrices: false }); return; }
+      if (usesPagedListing()) { loadListing({ writePrices: false }); return; }
       if (indexedSearch && state.query) { load(); return; }
       setProducts(event.detail.products);
       if (loaded) { render({ writePrices: false }); saveURL('replaceState'); }
@@ -1041,13 +1060,15 @@
     window.addEventListener('enka:store-change', () => {
       state = resolveState(state);
       previousContext = undefined;
-      if (indexedCategory && loaded) { loadCategory(); return; }
+      if (usesPagedListing() && loaded) { loadListing(); return; }
       if (loaded) { render(); saveURL('replaceState'); }
     });
 
     render();
     window.enkaI18n?.ready?.then(updateHeading);
-    if (indexedCategory) window.addEventListener('pageshow', event => { if (event.persisted) loadCategory(); });
+    if (indexedCategory || indexedSearch) window.addEventListener('pageshow', event => {
+      if (event.persisted && usesPagedListing()) loadListing();
+    });
     if (!search || state.query) load();
   }
   window.CatalogListing = { readState, routeURL, priceRange, prepareProducts, selectProducts, mount };

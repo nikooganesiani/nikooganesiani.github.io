@@ -293,6 +293,27 @@
     return [...new Set([literal.join(' '), literal.join(''), spellings.join(' '), sounds.join(' '), keyboard.join(' ')])];
   }
 
+  function searchCorrectionForms(query) {
+    const tokens = words(String(query ?? '').slice(0, 200)).map(word => word.toLowerCase());
+    if (tokens.length > 3 || tokens.some(word => digit.test(word))) return [];
+    const forms = new Set();
+    for (let tokenIndex = tokens.length - 1; tokenIndex >= 0 && forms.size < 8; tokenIndex--) {
+      const word = tokens[tokenIndex];
+      if (word.length < 4 || word.length > 24 || !alphabet(word)) continue;
+      const middle = (word.length - 2) / 2;
+      const positions = Array.from({ length: word.length - 1 }, (_, index) => index)
+        .sort((a, b) => Math.abs(a - middle) - Math.abs(b - middle));
+      for (const index of positions) {
+        if (word[index] === word[index + 1]) continue;
+        const corrected = [...tokens];
+        corrected[tokenIndex] = word.slice(0, index) + word[index + 1] + word[index] + word.slice(index + 2);
+        forms.add(corrected.join(' '));
+        if (forms.size === 8) break;
+      }
+    }
+    return [...forms];
+  }
+
   function catalogSearchTerms(products, environment) {
     const { entries, vocabulary } = indexCatalog(products, environment);
     return new Map(entries.map(({ product, terms }) => [
@@ -303,6 +324,7 @@
   if (typeof window === 'object') {
     window.searchCatalog = searchCatalog;
     window.enkaSearchQueryForms = searchQueryForms;
+    window.enkaSearchCorrectionForms = searchCorrectionForms;
   }
-  if (typeof module === 'object' && module.exports) module.exports = { catalogSearchTerms, searchQueryForms };
+  if (typeof module === 'object' && module.exports) module.exports = { catalogSearchTerms, searchQueryForms, searchCorrectionForms };
 })();

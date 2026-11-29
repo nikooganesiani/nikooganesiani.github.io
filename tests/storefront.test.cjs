@@ -90,6 +90,34 @@ test('Prepared storefront shelves share product requests and resolve old SKU sel
   assert.deepEqual(requests, ['/v1/products/test-item', '/v1/products/12345', '/v1/search']);
 });
 
+test('Indexed search retries an unmatched swapped spelling and carries the same terms into paging', async () => {
+  const requests = [];
+  const context = catalogContext(async url => {
+    const parsed = new URL(url);
+    requests.push(parsed);
+    const exact = parsed.searchParams.getAll('term').includes('tiffany');
+    if (parsed.pathname === '/v1/listing') {
+      return { ok: true, headers: { get: () => 'release' },
+        json: async () => ({ products: [product], total: 250, page: 9, facets: {} }) };
+    }
+    return { ok: true, json: async () => ({ products: exact ? [product] : [], truncated: exact }) };
+  }, undefined, 'en');
+  vm.runInContext(read('assets/js/global/catalog-search.js'), context);
+  const result = await context.window.fetchReleaseSearch('Tiffnay');
+  assert.equal(result.products.length, 1);
+  assert.equal(result.truncated, true);
+  assert.equal(requests.length, 2);
+  assert.equal(requests[0].searchParams.get('term'), 'tiffnay');
+  assert.ok(result.searchTerms.includes('tiffany') && result.searchTerms.length <= 8);
+  assert.ok(context.window.enkaSearchCorrectionForms('coffe grnider').includes('coffe grinder'));
+  const listing = await context.window.fetchReleaseListing({ query: 'Tiffnay', page: 9 }, 16,
+    new AbortController().signal, result.searchTerms);
+  assert.equal(listing.page, 9);
+  assert.deepEqual(requests[2].searchParams.getAll('term'), [...result.searchTerms]);
+  await context.window.fetchReleaseSearch('SKU12345');
+  assert.equal(requests.length, 4, 'SKU misses do not try transposed words');
+});
+
 test('Homepage consumers share one localized request and campaign events keep the full catalog intact', async () => {
   const requests = [];
   const home = { snapshot: 'release:0', recommendations: [product.id], products: [product], store: { categories: [] } };

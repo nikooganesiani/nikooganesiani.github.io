@@ -36,8 +36,8 @@ export async function localStudioDatabase(erpDirectory, { operational = false } 
   const { pgcrypto } = loadERPDependency('@electric-sql/pglite/contrib/pgcrypto');
   const migrationDirectory = resolve(erpDirectory, 'supabase/migrations');
   const allMigrations = (await readdir(migrationDirectory)).filter(file => file.endsWith('.sql')).sort();
-  const studioMigrations = allMigrations.filter(file => /^\d{14}_enka_studio_(?:drafts|publication_jobs|search|legacy_history|product_versions|product_directory|product_scope|publication_review|storefront_listing|template_claim)\.sql$/.test(file));
-  if (studioMigrations.length !== 10) throw new Error('Missing a Studio migration');
+  const studioMigrations = allMigrations.filter(file => /^\d{14}_enka_studio_(?:drafts|publication_jobs|search|legacy_history|product_versions|product_directory|product_scope|publication_review|storefront_listing|template_claim|search_query_plans)\.sql$/.test(file));
+  if (studioMigrations.length !== 11) throw new Error('Missing a Studio migration');
   const migrations = operational ? allMigrations.filter(file => file !== '20261106145347_enka_telegram_schedule.sql') : studioMigrations;
   const db = await PGlite.create({ extensions: { pg_trgm, ...(operational ? { pgcrypto } : {}) } });
   try {

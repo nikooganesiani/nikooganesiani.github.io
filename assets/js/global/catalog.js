@@ -86,9 +86,7 @@
     return homeRequest;
   };
 
-  window.fetchReleaseSearch = async function(query) {
-    const terms = window.enkaSearchQueryForms?.(query) || [];
-    if (!terms.length) return { products: [], truncated: false };
+  async function fetchSearchTerms(terms) {
     const url = new URL('/v1/search', location.origin);
     for (const term of terms) url.searchParams.append('term', term);
     if (['ru', 'en'].includes(locale)) url.searchParams.set('lang', locale);
@@ -97,9 +95,19 @@
     const result = await response.json();
     if (!Array.isArray(result.products)) throw new Error('Invalid search results');
     return result;
+  }
+
+  window.fetchReleaseSearch = async function(query) {
+    const terms = window.enkaSearchQueryForms?.(query) || [];
+    if (!terms.length) return { products: [], truncated: false };
+    const result = await fetchSearchTerms(terms);
+    if (result.products.length) return result;
+    const corrections = window.enkaSearchCorrectionForms?.(query) || [];
+    if (!corrections.length) return result;
+    return { ...await fetchSearchTerms(corrections), searchTerms: corrections };
   };
 
-  window.fetchReleaseListing = async function(state, limit, signal) {
+  window.fetchReleaseListing = async function(state, limit, signal, terms = window.enkaSearchQueryForms?.(state.query) || []) {
     const url = new URL('/v1/listing', location.origin);
     for (const key of ['category', 'sub', 'sort', 'min', 'max', 'page']) {
       if (state[key] !== '') url.searchParams.set(key, state[key]);
@@ -109,7 +117,7 @@
     if (state.sale) url.searchParams.set('sale', '1');
     for (const [name, values] of [
       ['brand', state.brands], ['stock', state.stock], ['spec', state.specs],
-      ['term', window.enkaSearchQueryForms?.(state.query) || []]
+      ['term', terms]
     ]) for (const value of values || []) url.searchParams.append(name, value);
     const response = await fetch(url.href, {
       signal: AbortSignal.any([signal, AbortSignal.timeout(9000)]), credentials: 'omit'
