@@ -6,15 +6,27 @@
   const useSessionCache = window.CATALOG_SESSION_CACHE !== false;
   let cached = null;
   let promise = null;
+  let home = null;
+  let homeRequest = null;
   const productRequests = new Map();
-  function prepare(value) {
+  const localizedCard = product => window.enkaCatalogEditorial?.editCatalogProduct(product, window.ENKA_CATALOG_EDITORIAL, locale) || product;
+  function prepare(value, { homeSnapshot } = {}) {
     if(value.store && globalThis.EnkaStoreEngine) {
       value.products = globalThis.EnkaStoreEngine.applyProducts(value.products,value.store);
-      window.enkaStorefront?.apply(value.store,value.products, { pricesApplied: true });
+      if (homeSnapshot || !window.ENKA_SCOPED_RELEASE) {
+        window.enkaStorefront?.apply(value.store,value.products, { pricesApplied: true, homeSnapshot });
+      }
     }
     return value;
   }
-  window.addEventListener?.('enka:prices-change', event => { if(cached)cached.products=event.detail.products; });
+  window.addEventListener?.('enka:prices-change', event => {
+    if (event.detail.homeOnly) {
+      if (home) home.products = event.detail.products;
+      if (cached?.store && globalThis.EnkaStoreEngine) {
+        cached.products = globalThis.EnkaStoreEngine.applyProducts(cached.products, cached.store);
+      }
+    } else if (cached) cached.products = event.detail.products;
+  });
 
   window.productPrice = value => {
     const raw = String(value ?? '').replace(/₾/g, '').replace(/\s/g, '').replace(',', '.');
@@ -52,7 +64,26 @@
     if (!response.ok) throw new Error('Product HTTP ' + response.status);
     const product = await response.json();
     if (String(product?.id) !== String(id) || typeof product.name !== 'string') throw new Error('Invalid product');
-    return window.enkaCatalogEditorial?.editCatalogProduct(product, window.ENKA_CATALOG_EDITORIAL, locale) || product;
+    return localizedCard(product);
+  };
+
+  window.fetchReleaseHome = function() {
+    if (home && Date.now() - home.ts < TTL) return Promise.resolve(home);
+    if (homeRequest) return homeRequest;
+    const url = new URL('/v1/home', location.origin);
+    if (['ru', 'en'].includes(locale)) url.searchParams.set('lang', locale);
+    homeRequest = fetch(url.href, { signal: AbortSignal.timeout(8000), credentials: 'omit' })
+      .then(async response => {
+        if (!response.ok) throw new Error('Homepage HTTP ' + response.status);
+        const data = await response.json();
+        if (typeof data.snapshot !== 'string' || !Array.isArray(data.products) || !Array.isArray(data.recommendations)) {
+          throw new Error('Invalid homepage data');
+        }
+        home = prepare({ ...data, ts: Date.now(), products: data.products.map(localizedCard) }, { homeSnapshot: data.snapshot });
+        return home;
+      })
+      .finally(() => { homeRequest = null; });
+    return homeRequest;
   };
 
   window.fetchReleaseSearch = async function(query) {
@@ -140,7 +171,7 @@
         const products = Array.isArray(data) ? data : data?.products;
         if (!Array.isArray(products)) throw new Error('Invalid catalog');
         const localized = products.filter(p => p && p.id && typeof p.name === 'string')
-          .map(product => window.enkaCatalogEditorial?.editCatalogProduct(product, window.ENKA_CATALOG_EDITORIAL, locale) || product);
+          .map(localizedCard);
         cached = { products: localized, ...(data._enkaStore ? {store:data._enkaStore} : {}), ts: Date.now() };
         if (useSessionCache) {
           try { sessionStorage.setItem(CACHE_KEY, JSON.stringify(cached)); } catch { /* Storage is optional. */ }

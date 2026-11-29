@@ -39,3 +39,47 @@ test('An open storefront starts and ends a scheduled campaign without refetching
   assert.equal(events.at(-1).detail.products[0].oldPrice,'');
   listeners.visibilitychange();assert.equal(events.at(-1).detail.products[0].price,'49');
 });
+
+test('Prepared homepage content hydrates without moving the initial layout and reprices at campaign boundaries', () => {
+  let now = Date.parse('2026-11-10T12:00:00+04:00');
+  const start = now + 1000;
+  const end = now + 3000;
+  const store = {
+    strings: {}, categories: [], heroes: [], campaigns: [{
+      id: 'sale', enabled: true, percent: 20, startsAt: new Date(start).toISOString(), endsAt: new Date(end).toISOString(),
+      title: { ka: 'Sale' }, productIds: ['mixer'], categoryIds: [], subcategoryIds: [], excludeIds: [], showRow: true, template: 'cards', limit: 8
+    }]
+  };
+  const snapshot = 'release:' + now;
+  const events = [];
+  let callback;
+  const rows = { innerHTML: 'Initial server markup', querySelectorAll: () => [] };
+  const window = {
+    ENKA_STORE: store, ENKA_HOME_SNAPSHOT: snapshot, CATALOG_STRUCTURE: {}, escapeHTML: String,
+    createProductCardHTML: product => `<article>${product.id}:${product.price}</article>`,
+    dispatchEvent: event => events.push(event), safeProductImage: String
+  };
+  const document = {
+    querySelector: selector => selector === '[data-studio-campaigns]' ? rows : null,
+    querySelectorAll: () => [], addEventListener() {}
+  };
+  class Clock extends Date { static now() { return now; } }
+  const context = vm.createContext({
+    window, document, Date: Clock, structuredClone, URL,
+    CustomEvent: class { constructor(type, options) { this.type = type; this.detail = options?.detail; } },
+    setTimeout: listener => { callback = listener; return 1; }, clearTimeout: () => { callback = null; }
+  });
+  for (const file of ['admin/public/store-engine.js', 'admin/public/store-visuals.js', 'assets/js/global/storefront-content.js']) {
+    vm.runInContext(read(file), context);
+  }
+  window.enkaStorefront.apply(store, [{ id: 'mixer', price: '49' }], { pricesApplied: true, homeSnapshot: snapshot });
+  assert.equal(rows.innerHTML, 'Initial server markup');
+  now = start + 20;
+  callback();
+  assert.match(rows.innerHTML, /mixer:39/);
+  assert.equal(events.at(-1).detail.homeOnly, true);
+  now = end + 20;
+  callback();
+  assert.equal(rows.innerHTML, '');
+  assert.equal(events.at(-1).detail.products[0].price, '49');
+});

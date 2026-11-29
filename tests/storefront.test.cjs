@@ -90,6 +90,34 @@ test('Prepared storefront shelves share product requests and resolve old SKU sel
   assert.deepEqual(requests, ['/v1/products/test-item', '/v1/products/12345', '/v1/search']);
 });
 
+test('Homepage consumers share one localized request and campaign events keep the full catalog intact', async () => {
+  const requests = [];
+  const home = { snapshot: 'release:0', recommendations: [product.id], products: [product], store: { categories: [] } };
+  const context = catalogContext(async url => {
+    requests.push(new URL(url).pathname + new URL(url).search);
+    if (url.includes('/v1/home')) return { ok: true, json: async () => home };
+    return { ok: true, json: async () => ({ products: [product, { ...product, id: 'outside-home' }], _enkaStore: home.store }) };
+  }, undefined, 'en');
+  const events = new Map();
+  context.window.addEventListener = (name, listener) => events.set(name, listener);
+  context.window.ENKA_SCOPED_RELEASE = true;
+  context.EnkaStoreEngine = { applyProducts: products => products };
+  const applied = [];
+  context.window.enkaStorefront = { apply(store, values, options) { applied.push(options.homeSnapshot); } };
+  vm.runInContext(read('assets/js/global/catalog.js'), context);
+  const [a, b] = await Promise.all([context.window.fetchReleaseHome(), context.window.fetchReleaseHome()]);
+  assert.equal(a, b);
+  assert.deepEqual(requests, ['/v1/home?lang=en']);
+  assert.deepEqual(applied, ['release:0']);
+  const full = await context.window.fetchCatalogCached();
+  assert.deepEqual(requests, ['/v1/home?lang=en', '/catalog?lang=en']);
+  const discounted = [{ ...product, price: '49' }];
+  events.get('enka:prices-change')({ detail: { products: discounted, homeOnly: true } });
+  assert.equal((await context.window.fetchReleaseHome()).products, discounted);
+  assert.equal(full.products.length, 2);
+  assert.deepEqual(applied, ['release:0']);
+});
+
 test('Catalog requests and cached responses stay separate for each native language', async () => {
   const cache = new Map(); const requests = [];
   const storage = { getItem: key => cache.get(key), setItem: (key, value) => cache.set(key, value) };

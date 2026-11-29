@@ -26,6 +26,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // Only the incoming same-site navigation, without saving or exporting a browsing trail.
   const context = engine.navigationContext(document.referrer, location.origin, structure);
   let catalog = null;
+  let recommendationIds;
   let rows = [];
   let cursor = 0;
   let revision = 0;
@@ -121,7 +122,11 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   window.addEventListener('enka:personalization-change', rebuild);
   window.addEventListener('enka:store-change', () => { updateTopics(); rebuild(); });
-  window.addEventListener('enka:prices-change', event => { catalog=event.detail.products; rebuild(); });
+  window.addEventListener('enka:prices-change', event => {
+    if (window.ENKA_HOME_SNAPSHOT && !recommendationIds) return;
+    catalog = recommendationIds ? event.detail.products.filter(product => recommendationIds.has(product.id)) : event.detail.products;
+    rebuild();
+  });
   window.addEventListener('enka:personalization-choice', rebuild);
   window.addEventListener('pageshow', event => { if (event.persisted) rebuild(); });
   async function load() {
@@ -129,8 +134,10 @@ document.addEventListener('DOMContentLoaded', () => {
     loading = true; retry.hidden = true; root.setAttribute('aria-busy', 'true');
     if (!catalog) status.textContent = t('პროდუქტები იტვირთება…');
     try {
-      const data = await window.fetchCatalogCached();
-      catalog = data.products; stale = false; rebuild();
+      const data = await (window.ENKA_HOME_SNAPSHOT ? window.fetchReleaseHome() : window.fetchCatalogCached());
+      if (data.recommendations) recommendationIds = new Set(data.recommendations);
+      catalog = recommendationIds ? data.products.filter(product => recommendationIds.has(product.id)) : data.products;
+      stale = false; rebuild();
     } catch {
       stale = true;
       if (!catalog) {

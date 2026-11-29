@@ -64,7 +64,16 @@ for (const route of homeRoutes) {
     const ids = JSON.parse(recommendations[1]).map(product => product.id);
     assert.deepEqual(ids.sort(), [...cards].sort(), 'The recommendation fallback must include only rendered cards at ' + route);
   }
-  homePages.push({ route, bytes: packed.length });
+  const locale = route === '/' ? 'ka' : route.slice(1, -1);
+  const data = artifacts['/v1/home' + (locale === 'ka' ? '' : '?lang=' + locale)];
+  const measurement = { route, bytes: packed.length };
+  if (full) {
+    assert.ok(data, 'Missing prepared homepage data at ' + route);
+    const payload = JSON.parse(data.encoding === 'gzip' ? gunzipSync(data.body) : data.body);
+    assert.ok(payload.recommendations.length <= 320, 'Homepage discovery pool exceeded its limit at ' + route);
+    Object.assign(measurement, { dataBytes: Buffer.byteLength(data.body), discoveryCards: payload.recommendations.length });
+  }
+  homePages.push(measurement);
 }
 const browsePages = [];
 for (const route of categoryRoutes) {

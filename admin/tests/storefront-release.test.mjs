@@ -8,6 +8,8 @@ import { publicationDispatcher } from '../server/dispatch-publication.mjs';
 import { publicationRetryDue } from '../public/publication-state.js';
 import { newArticle } from '../public/blog-model.js';
 import { storefrontSitemaps } from '../server/storefront-sitemap.mjs';
+import { catalogFromStudio, storefrontDataArtifacts } from '../server/storefront-data.mjs';
+import { storeEngine } from '../public/model.js';
 import { serveStorefrontRelease } from '../../workers/storefront/release-reader.mjs';
 import { serveStorefrontSearch } from '../../workers/storefront/search.mjs';
 import { prepareOrderOffers, storefrontOrderOffer } from '../../workers/storefront/order-offers.mjs';
@@ -66,6 +68,43 @@ test('A sitemap with more than 50,000 entries is published behind the existing s
   assert.match(maps['/sitemap.xml'], /https:\/\/example\.test\/sitemap-2\.xml/);
   assert.equal([...maps['/sitemap-1.xml'].matchAll(/<url>/g)].length, 50_000);
   assert.equal([...maps['/sitemap-2.xml'].matchAll(/<url>/g)].length, 1);
+});
+
+test('Homepage data keeps campaign and curated cards exact while limiting the discovery pool', () => {
+  const now = Date.parse('2026-11-29T08:00:00Z');
+  const saleStarts = now + 60_000;
+  const products = Array.from({ length: 1000 }, (_, index) => ({
+    id: 'item-' + index, sku: String(index), name: 'Item ' + index, price: '49', oldPrice: '', images: [],
+    categories: ['section-' + (index % 5)], subcategories: ['topic-' + (index % 11)], specs: { Color: 'White' },
+    description: 'Description for the product page'
+  }));
+  const curated = { id: 'selection', type: 'products', enabled: true, limit: 2, productIds: ['item-998', 'item-999'] };
+  const store = {
+    heroes: [], categories: [], strings: { Hello: { ru: 'Привет', en: 'Hello' } },
+    home: [curated, { enabled: true, type: 'campaign' }, { enabled: true, type: 'recommendations' }],
+    campaigns: [{
+      id: 'sale', enabled: true, percent: 20, startsAt: new Date(saleStarts).toISOString(), showRow: true,
+      productIds: ['item-997'], excludeIds: []
+    }]
+  };
+  const catalogs = catalogFromStudio({ catalog: { products }, attributes: {}, translations: {}, store }, { id: 'scale', revision: 4, now });
+  catalogs.ka._enkaPublication.homeSnapshot = 'scale:' + now;
+  const artifacts = storefrontDataArtifacts(catalogs, 'https://storefront.example', new Set(), now);
+  const home = JSON.parse(artifacts['/v1/home?lang=ru'].body);
+  assert.equal(home.snapshot, 'scale:' + now);
+  assert.equal(home.recommendations.length, 320);
+  assert.equal(new Set(home.products.filter(product => home.recommendations.includes(product.id))
+    .map(product => product.subcategories[0])).size, 11);
+  assert.equal(home.products.length, 323);
+  assert.ok(!home.products.some(product => 'description' in product || 'specs' in product));
+  assert.deepEqual(home.store.strings, { Hello: { ru: 'Привет' } });
+  assert.deepEqual(storeEngine.homeProducts(curated, home.products, store).products.map(product => product.id), curated.productIds);
+  const rowsAt = (list, time) => storeEngine.rows(storeEngine.applyProducts(list, store, time), store, time)
+    .flatMap(row => row.products.map(({ id, price }) => ({ id, price })));
+  assert.deepEqual(rowsAt(home.products, now), []);
+  assert.deepEqual(rowsAt(home.products, saleStarts), rowsAt(products, saleStarts));
+  assert.deepEqual(rowsAt(home.products, saleStarts), [{ id: 'item-997', price: '39' }]);
+  assert.equal(JSON.parse(artifacts['/catalog?lang=ru'].body).products.length, 1000);
 });
 
 test('Category HTML updates the affected page and removes pages left empty by a deletion', () => {
@@ -235,6 +274,7 @@ test('R2 releases switch without serving an old 404 and can be restored', async 
       '/search/index.json': [variant('["item"]', 'application/json')],
       '/sitemap.xml': [variant('<urlset/>', 'application/xml')],
       '/v1/feed.xml': [variant('<rss><item>item</item></rss>', 'application/xml')],
+      '/v1/home?lang=ru': [variant('{"snapshot":"updated","recommendations":["item"]}', 'application/json')],
       '/catalog?lang=ru&include=blog': [variant('{"products":["item"],"_enkaBlog":[]}', 'application/json')]
     };
     let objectsWritten = 0;
@@ -294,6 +334,9 @@ test('R2 releases switch without serving an old 404 and can be restored', async 
     const catalog = await get('/catalog?include=blog&lang=ru');
     assert.deepEqual(await catalog.json(), { products: ['item'], _enkaBlog: [] });
     assert.equal(catalog.headers.get('Access-Control-Allow-Origin'), '*');
+    const home = await get('/v1/home?lang=ru');
+    assert.equal(home.headers.get('X-Enka-Publication'), 'updated');
+    assert.deepEqual(await home.json(), { snapshot: 'updated', recommendations: ['item'] });
 
     const direct = at => serveStorefrontRelease(new Request('https://storefront.example/product/item/'), bucket, { now: at });
     assert.match(await (await direct(timestamp - 1)).text(), /49 ₾/);

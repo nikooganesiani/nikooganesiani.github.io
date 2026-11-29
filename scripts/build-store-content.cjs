@@ -76,8 +76,9 @@ async function buildStoreContent(data, root = process.cwd(), now = Date.now()) {
       campaignRows:engine.rows(priced,store,now,true).map(rowData), bannerSrcsets, bannerSizes, bannerPreloads } : { bannerSrcsets, bannerSizes };
     const releaseApi = data?._enkaPublication?.source === 'studio-postgres';
     const releaseSearch = releaseApi && data._enkaPublication.search === true;
+    const homeSnapshot = releaseApi && data._enkaPublication.homeSnapshot;
     fs.writeFileSync(path.join(directory, 'studio.json'), JSON.stringify({
-      ...content, ...(releaseApi ? { releaseApi, releaseSearch } : {})
+      ...content, ...(releaseApi ? { releaseApi, releaseSearch, homeSnapshot } : {})
     }));
   }
   const assets = path.join(root, 'assets/js/global');

@@ -3,7 +3,7 @@ import { serveStorefrontSearch } from './search.mjs';
 import { immutableStorefrontAsset } from './release-storage.mjs';
 
 const storefrontPath = /^(?:\/(?:ru|en))?\/(?:$|(?:product|category|search|info|blog)(?:\/|$)|(?:404\.html|sitemap(?:-\d+)?\.xml|robots\.txt|llms(?:-full)?\.txt)$)/;
-const publicApiPath = /^\/(?:catalog\/?|v1\/(?:feed\.xml|products\/[A-Za-z0-9_-]+))$/;
+const publicApiPath = /^\/(?:catalog\/?|v1\/(?:home|feed\.xml|products\/[A-Za-z0-9_-]+))$/;
 const withdrawalFormPath = /^\/assets\/documents\/withdrawal-form(?:\.(?:ru|en))?\.txt$/;
 const searchApi = new Set(['/v1/search', '/v1/listing']);
 

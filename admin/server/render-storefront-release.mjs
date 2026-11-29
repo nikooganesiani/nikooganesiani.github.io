@@ -41,6 +41,7 @@ export async function renderStorefrontRelease({
   }));
   const catalogs = catalogFromStudio(document, { id, revision, now });
   if (indexSearch) for (const catalog of Object.values(catalogs)) catalog._enkaPublication.search = true;
+  if (includePublicData) catalogs.ka._enkaPublication.homeSnapshot = id + ':' + now;
   const offers = offerSecret ? await prepareOrderOffers(catalogs, id, offerSecret, productIds) : {};
   const virtualProducts = { georgian: [], localized: [], selectedIds: productIds };
   await generatePages({ catalogs, root, now, virtualProducts });
@@ -93,7 +94,7 @@ export async function renderStorefrontRelease({
   const languages = JSON.parse(await readFile(join(root, '_data/i18n.json'), 'utf8'));
   for (const url of Object.values(languages)) await readArtifact(url, url.slice(1));
   await readArtifact('/assets/js/global/order-intake.js', 'assets/js/global/order-intake.js');
-  const publicArtifacts = includePublicData ? { ...artifacts, ...storefrontDataArtifacts(catalogs, site, productIds) } : artifacts;
+  const publicArtifacts = includePublicData ? { ...artifacts, ...storefrontDataArtifacts(catalogs, site, productIds, now) } : artifacts;
   for (const artifact of Object.values(publicArtifacts)) {
     if (artifact.bodyPath) continue;
     if (Buffer.byteLength(artifact.body) < 512) continue;

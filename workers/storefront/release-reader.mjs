@@ -8,7 +8,7 @@ export function storefrontRouteKey(url) {
     if (url.searchParams.get('include') === 'blog') query.set('include', 'blog');
     return query.size ? '/catalog?' + query : '/catalog';
   }
-  if ((url.pathname === '/v1/feed.xml' || url.pathname.startsWith('/v1/products/'))
+  if ((url.pathname === '/v1/home' || url.pathname === '/v1/feed.xml' || url.pathname.startsWith('/v1/products/'))
     && ['ru', 'en'].includes(url.searchParams.get('lang'))) {
     return url.pathname + '?lang=' + url.searchParams.get('lang');
   }
@@ -54,7 +54,7 @@ function acceptsGzip(header) {
 export async function serveStorefrontRelease(request, bucket, { now = Date.now(), cache, waitUntil, allowOriginFallback = false } = {}) {
   const url = new URL(request.url);
   const route = storefrontRouteKey(url);
-  const api = /^\/(?:catalog(?:\?|$)|v1\/(?:feed\.xml(?:\?|$)|products\/))/.test(route);
+  const api = /^\/(?:catalog(?:\?|$)|v1\/(?:(?:home|feed\.xml)(?:\?|$)|products\/))/.test(route);
   const apiHeaders = api ? { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS' } : {};
   if (api && request.method === 'OPTIONS') return new Response(null, { status: 204, headers: apiHeaders });
   if (request.method !== 'GET' && request.method !== 'HEAD') {
