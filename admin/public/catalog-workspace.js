@@ -1,4 +1,4 @@
-import { clone, detachProductReferences, LOCALES, savedTranslation } from './model.js';
+import { clone, detachProductReferences, LOCALES, savedTranslation, storeEngine } from './model.js';
 
 const sameJson = (left, right) => JSON.stringify(left) === JSON.stringify(right);
 
@@ -42,11 +42,20 @@ export function catalogWorkspaceChanges(before, after, revisions) {
   const company = after.store?.company;
   if (company && !sameJson(before.store?.company, company)) patch.settings = { company };
   if (strings.length) patch.settings = { ...patch.settings, strings };
+  const heroes = after.store?.heroes;
+  if (heroes && !sameJson(before.store?.heroes, heroes)) patch.settings = { ...patch.settings, heroes };
   return patch;
 }
 
 export function applyCatalogWorkspaceSettings(store, settings) {
   if (Object.hasOwn(settings, 'company')) store.company = settings.company;
+  if (settings.heroes) {
+    const ids = new Set(settings.heroes.map(hero => hero.id));
+    for (const hero of store.heroes || []) {
+      if (!ids.has(hero.id)) storeEngine.detachHomeSource(store, 'banner', hero.id);
+    }
+    store.heroes = settings.heroes;
+  }
   if (settings.strings) {
     const strings = new Map(Object.entries(store.strings || {}));
     for (const { source, value } of settings.strings) {

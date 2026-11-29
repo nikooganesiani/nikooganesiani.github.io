@@ -16,8 +16,12 @@ export async function saveCatalogWorkspace(repository, body, editor) {
     || !Array.isArray(products) || products.length > 250 || !record(attributes)
     || Object.keys(attributes).some(id => !attributeId.test(id))) throw invalid();
   if (settings !== undefined) {
-    if (!record(settings) || Object.keys(settings).some(key => !['company', 'strings'].includes(key))
+    if (!record(settings) || Object.keys(settings).some(key => !['company', 'strings', 'heroes'].includes(key))
       || Object.hasOwn(settings, 'company') && !record(settings.company)) throw invalid();
+    if (Object.hasOwn(settings, 'heroes')) {
+      const errors = storeEngine.bannerErrors(settings.heroes);
+      if (errors.length) throw new ApiError(422, 'Проверьте данные черновика.', errors);
+    }
     if (Object.hasOwn(settings, 'strings')) {
       if (!Array.isArray(settings.strings) || settings.strings.length > 3000
         || settings.strings.some(item => !record(item) || typeof item.source !== 'string' || !item.source.trim()
@@ -72,7 +76,7 @@ export async function saveCatalogWorkspace(repository, body, editor) {
 
   const { catalog, translations } = document;
   const errors = validateDocument({ catalog, translations, attributes: document.attributes }, false, { legacyLimits: false, allowEmpty: !removingScope || scope.hasOtherProduct });
-  if (settings) errors.push(...storeEngine.storeTextErrors(document.store));
+  if (settings?.company || settings?.strings) errors.push(...storeEngine.storeTextErrors(document.store));
   if (!errors.length && Array.isArray(document.store?.categories)) {
     errors.push(...storeEngine.productCategoryErrors(catalog.products, document.store.categories));
     const changedProducts = new Map(catalog.products.map(product => [product.id, product]));
@@ -88,7 +92,8 @@ export async function saveCatalogWorkspace(repository, body, editor) {
   const positions = new Map(created.map((item, index) => [item.id, scope.firstPosition - (created.length - index) * 1024]));
   for (const change of changes) if (change.kind === 'product' && positions.has(change.key)) change.position = positions.get(change.key);
   if (!changes.length) return { revision: expectedRevision };
-  const message = settings && !products.length && !Object.keys(attributes).length ? 'Тексты и контакты магазина' : 'Карточки и переводы';
+  const settingsOnly = settings && !products.length && !Object.keys(attributes).length;
+  const message = settingsOnly ? (settings.heroes ? 'Настройки витрины' : 'Тексты и контакты магазина') : 'Карточки и переводы';
   const result = await repository.edit({ commandId, editor, message, changes, baseRevision: expectedRevision });
   return result;
 }

@@ -43,6 +43,13 @@
     { id: 'home-recommendations', type: 'recommendations', enabled: true }
   ];
   const homeLayout = store => store?.home ?? defaultHome();
+  function detachHomeSource(store, type, id) {
+    for (const block of store.home || []) {
+      if (block.type !== type || block.sourceId !== id) continue;
+      block.enabled = false;
+      block.sourceId = '';
+    }
+  }
   function homeProducts(block, products, store, locale = 'ka') {
     const category = store?.categories?.find(item => item.id === block.sourceId);
     let list = [];
@@ -251,7 +258,14 @@
       if (!['categoryIds','subcategoryIds','productIds'].some(key=>Array.isArray(rule[key]) && rule[key].length)) errors.push('Акции: выберите хотя бы один раздел или товар.');
     }
     const heroIds = new Set();
-    for (const hero of list(store.heroes, 20, 'Баннеры')) {
+    errors.push(...bannerErrors(store.heroes, heroIds));
+    errors.push(...validateHome(store, productIds, cats, ids, heroIds), ...storeTextErrors(store));
+    return [...new Set(errors)];
+  }
+  function bannerErrors(heroes, heroIds = new Set()) {
+    if (!Array.isArray(heroes) || heroes.length > 20) return ['Баннеры: неверный список или превышен лимит 20.'];
+    const errors = [];
+    for (const hero of heroes) {
       if (!plain(hero) || !idOK(hero.id) || heroIds.has(hero.id) || !titleOK(hero.title) || typeof hero.enabled !== 'boolean') { errors.push('Баннеры: проверьте название и уникальность ID.'); continue; }
       if ((hero.type !== undefined && hero.type !== 'image') || ['productId','buttonLabel','buttonColor','textColor'].some(key=>Object.hasOwn(hero,key))) errors.push('Баннеры: доступны только изображения со ссылкой.');
       if (!safeImage(hero.image) || !safeLink(hero.link)) errors.push('Баннеры: добавьте изображение и корректную ссылку.');
@@ -262,9 +276,8 @@
         if (width !== undefined && (!images?.originalName(hero[key]) || !images.validWidth(width))) errors.push('Баннеры: проверьте данные миниатюр.');
       }
       errors.push(...appearanceErrors(hero));
-      heroIds.add(hero?.id);
+      heroIds.add(hero.id);
     }
-    errors.push(...validateHome(store, productIds, cats, ids, heroIds), ...storeTextErrors(store));
     return [...new Set(errors)];
   }
   function storeTextErrors(store) {
@@ -287,5 +300,5 @@
     return { ...store, strings };
   }
 
-  globalThis.EnkaStoreEngine = { text, active, matches, campaignPrice, applyProducts, structure, rows, validate, productCategoryErrors, storeTextErrors, safeLink, safeImage, categoryAppearance, campaignAppearance, subcategoryProducts, subcategoryImage, migrateBanners, banners, bannerOffers, priorityBanner, renameSection, resolveSection, homeTypes, homeSingletons, homeLimit, defaultHome, homeLayout, homeProducts, storefrontSettings };
+  globalThis.EnkaStoreEngine = { text, active, matches, campaignPrice, applyProducts, structure, rows, validate, productCategoryErrors, storeTextErrors, bannerErrors, safeLink, safeImage, categoryAppearance, campaignAppearance, subcategoryProducts, subcategoryImage, migrateBanners, banners, bannerOffers, priorityBanner, renameSection, resolveSection, homeTypes, homeSingletons, homeLimit, defaultHome, homeLayout, homeProducts, detachHomeSource, storefrontSettings };
 })();

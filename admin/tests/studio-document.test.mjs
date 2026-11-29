@@ -97,3 +97,25 @@ test('Studio settings keep only edited text rows when moving to the full editor'
   ] } });
   assert.deepEqual(copyWorkspaceDraft(structuredClone(before), edits), draft);
 });
+
+test('Studio banner workspace derives the change to a linked home block', () => {
+  const before = {
+    catalog: { products: [{ id: 'product' }] },
+    translations: { ru: { products: {} }, en: { products: {} } },
+    attributes: {},
+    store: {
+      heroes: [{ id: 'first' }, { id: 'second' }],
+      home: [
+        { id: 'all', type: 'banner', enabled: true, sourceId: '' },
+        { id: 'specific', type: 'banner', enabled: true, sourceId: 'first' },
+        { id: 'campaign', type: 'campaign', enabled: true, sourceId: 'first' }
+      ]
+    }
+  };
+  const draft = structuredClone(before);
+  draft.store.heroes.shift();
+  Object.assign(draft.store.home[1], { enabled: false, sourceId: '' });
+  const edits = catalogWorkspaceChanges(before, draft, { product: 1 });
+  assert.deepEqual(edits, { products: [], attributes: {}, settings: { heroes: [{ id: 'second' }] } });
+  assert.deepEqual(copyWorkspaceDraft(structuredClone(before), edits), draft);
+});

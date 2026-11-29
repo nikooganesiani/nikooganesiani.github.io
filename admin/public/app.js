@@ -42,7 +42,7 @@ const STATE_NAMES = { missing: 'Нет перевода', stale: 'Оригина
 const money = value => Number.isFinite(priceOf(value)) ? new Intl.NumberFormat(getLocale(), { maximumFractionDigits: 2 }).format(priceOf(value)) + ' ₾' : '—';
 const date = value => value ? new Intl.DateTimeFormat(getLocale(), { dateStyle: 'medium', timeStyle: 'short', timeZone:'Asia/Tbilisi' }).format(new Date(value)) : t('Ещё не опубликован');
 const state = { server: null, document: null, session: null, taxonomy: [], dirty: false, busy: false, page: 1, pageSize: 8, view: 'catalog', filter: 'all', query: '', category: '', sort: 'default', product: null, editorTab: 'base', previewLocale: 'ka', originalIds: new Set() };
-const pagedViews = new Set(['catalog', 'translations', 'history', 'attributes', 'site-texts', 'settings']);
+const pagedViews = new Set(['catalog', 'translations', 'history', 'attributes', 'site-texts', 'settings', 'banners']);
 const studioMedia = {
   upload: uploadImage,
   uploadResponsive: (file, profile) => busy(t('Подготавливаем и загружаем изображение…'), () => uploadResponsivePhoto(file, profile)),
