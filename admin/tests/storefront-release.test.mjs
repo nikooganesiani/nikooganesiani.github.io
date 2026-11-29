@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { gzipSync, gunzipSync } from 'node:zlib';
+import { gzipSync } from 'node:zlib';
 import { storefrontRoutePlan } from '../server/storefront-route-plan.mjs';
 import { changedStorefrontShelves } from '../server/product-shelf-plan.mjs';
 import { categoryBrowseSize } from '../../workers/storefront/category-browse.mjs';
@@ -307,8 +307,8 @@ test('An inherited product page serves the prepared shelves from its active rele
   assert.equal((await get(1000, {}, 'GET', popularPath)).status, 404);
   assert.equal((await get(1000, { 'If-None-Match': initial.headers.get('ETag') })).status, 304);
   const gzippedResponse = await get(1000, { 'Accept-Encoding': 'gzip' });
-  assert.equal(gzippedResponse.headers.get('Content-Encoding'), 'gzip');
-  assert.equal(gunzipSync(await gzippedResponse.bytes()).toString(), initialHTML);
+  assert.equal(gzippedResponse.headers.get('Content-Encoding'), null, 'Cloudflare compresses the complete assembled HTML');
+  assert.equal(await gzippedResponse.text(), initialHTML);
   assert.equal((await get(1000, {}, 'HEAD')).body, null);
 
   await assert.rejects(write('no-shelf', first.id, { [popularPath]: null }), /inherited/);
@@ -372,7 +372,6 @@ test('R2 releases switch without serving an old 404 and can be restored', async 
     assert.equal(await (await get('/en/product/shared/', { headers: { 'Accept-Encoding': 'identity' } })).text(),
       '<main><article>Shared shelf</article></main>');
     const compressedPage = await fetch(new URL('/en/product/shared/', await miniflare.ready), { headers: { 'Accept-Encoding': 'gzip' } });
-    assert.equal(compressedPage.headers.get('Content-Encoding'), 'gzip');
     assert.equal(await compressedPage.text(), '<main><article>Shared shelf</article></main>');
     assert.equal((await get(shelfRoute)).status, 404);
     assert.equal((await get('/sitemap-1.xml')).status, 200);

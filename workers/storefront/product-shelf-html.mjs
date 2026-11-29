@@ -57,11 +57,10 @@ export function sliceGzipMembers(bytes, lengths) {
   });
 }
 
-export function streamGzipMembers(members, gzip) {
-  if (!gzip) return ReadableStream.from((async function* () {
+export function decodeGzipMembers(members) {
+  return ReadableStream.from((async function* () {
     for (const bytes of members) {
       yield* new Response(bytes).body.pipeThrough(new DecompressionStream('gzip'));
     }
   })());
-  return ReadableStream.from(members);
 }
