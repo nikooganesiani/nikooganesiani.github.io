@@ -120,7 +120,13 @@ async function busy(message, operation) {
   const controls = [...$$('dialog[open] input, dialog[open] textarea, dialog[open] select, dialog[open] button')].filter(control => !control.disabled);
   controls.forEach(control => { control.disabled = true; }); updateSavebar();
   try { return await operation(); }
-  catch (error) { toast(error.message, true); if (error.status === 409) showAlert(error.message); throw error; }
+  catch (error) {
+    const dispatchStatus = error.details?.dispatch;
+    const message = Number.isInteger(dispatchStatus) ? `${t(error.message)} (GitHub HTTP ${dispatchStatus})` : error.message;
+    toast(message, true);
+    if (error.status === 409) showAlert(error.message);
+    throw error;
+  }
   finally { state.busy = false; $('#busy-overlay').hidden = true; controls.forEach(control => { if (control.isConnected) control.disabled = false; }); updateSavebar(); }
 }
 function confirmMessage(title, text, label = t('Продолжить')) {

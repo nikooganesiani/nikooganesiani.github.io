@@ -5,8 +5,8 @@ export function publicationDispatcher({ repository, reference, token, environmen
   if (!repository && !reference && !token) return null;
   return async job => {
     if (job.stage !== 'queued' && !publicationLeaseExpired(job)) return;
-    const rejected = () => new ApiError(503, 'Задание сохранено. Не удалось запустить подготовку страниц. Повторите публикацию.');
-    if (!/^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/.test(repository || '') || !reference || !token) throw rejected();
+    const rejected = reason => new ApiError(503, 'Задание сохранено. Не удалось запустить подготовку страниц. Повторите публикацию.', { dispatch: reason });
+    if (!/^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/.test(repository || '') || !reference || !token) throw rejected('configuration');
     try {
       const url = `https://api.github.com/repos/${repository}/actions/workflows/publish-storefront.yml/dispatches`;
       const response = await fetchImpl(url, {
@@ -20,11 +20,10 @@ export function publicationDispatcher({ repository, reference, token, environmen
         signal: AbortSignal.timeout(8000), redirect: 'error'
       });
       if (response.ok) return;
-      console.error('GitHub rejected the Studio publication dispatch', { status: response.status });
+      throw rejected(response.status);
     } catch (error) {
-      console.error('Studio publication dispatch failed', { name: error.name, message: error.message });
-      throw rejected();
+      if (error instanceof ApiError) throw error;
+      throw rejected(error.name === 'TimeoutError' ? 'timeout' : 'network');
     }
-    throw rejected();
   };
 }
