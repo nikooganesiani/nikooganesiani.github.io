@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildStorefrontInWorker } from '../server/build-storefront-worker.mjs';
 import { publicationDispatcher } from '../server/dispatch-publication.mjs';
-import publicCatalog from '../catalog-api-v2.mjs';
+import publicCatalog from '../catalog-api-locked.mjs';
 import { PostgresStudioService } from '../server/postgres-studio-service.mjs';
 import { renderStorefrontRelease } from '../server/render-storefront-release.mjs';
 import { runStorefrontPublication } from '../server/run-storefront-publication.mjs';
