@@ -19,9 +19,12 @@ export function publicationDispatcher({ repository, reference, token, environmen
         } }),
         signal: AbortSignal.timeout(8000), redirect: 'error'
       });
-      if (!response.ok) throw rejected();
-    } catch {
+      if (response.ok) return;
+      console.error('GitHub rejected the Studio publication dispatch', { status: response.status });
+    } catch (error) {
+      console.error('Studio publication dispatch failed', { name: error.name, message: error.message });
       throw rejected();
     }
+    throw rejected();
   };
 }
