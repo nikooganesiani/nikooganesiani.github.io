@@ -22,7 +22,8 @@ test('Publication dispatch can restart an expired build without interrupting an 
   let requests = 0;
   const dispatch = publicationDispatcher(
     { repository: 'test/storefront', reference: 'release', token: 'fixture', environment: 'staging' },
-    async (_url, request) => {
+    async (url, request) => {
+      assert.equal(new Request(url, request).redirect, 'manual', 'Cloudflare Workers must never follow a GitHub redirect');
       assert.deepEqual(JSON.parse(request.body), {
         ref: 'release', inputs: { target: 'staging', template_version: 'queued-template' }
       });

@@ -17,7 +17,7 @@ export function publicationDispatcher({ repository, reference, token, environmen
         body: JSON.stringify({ ref: reference, inputs: {
           target: environment === 'production' ? 'production' : 'staging', template_version: job.template_version
         } }),
-        signal: AbortSignal.timeout(8000), redirect: 'error'
+        signal: AbortSignal.timeout(8000), redirect: 'manual'
       });
       if (response.ok) return;
       throw rejected(response.status);
