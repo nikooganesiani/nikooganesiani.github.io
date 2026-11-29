@@ -99,7 +99,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (initialized) return;
     initialized = true;
     try { savedImages = JSON.parse(document.getElementById('catalogNavigationImages')?.textContent || '{}') || {}; } catch {}
-    loadCatalogImages();
+    if (!window.ENKA_RELEASE_CATALOG) loadCatalogImages();
     renderNavigation();
   }
   modal.addEventListener('modal:open', initialize);

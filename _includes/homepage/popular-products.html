@@ -10,8 +10,12 @@
   </div>
   <div class="product-carousel flex gap-6 overflow-x-auto snap-x snap-mandatory [scrollbar-width:none] pt-0.5 pb-2.5 [&::-webkit-scrollbar]:hidden max-[768px]:gap-4" id="popularScroll" tabindex="0" role="group" aria-label="პოპულარული პროდუქტები">
     {% for popular_id in popular_list %}
-      {% assign product = site.products | where: 'product_id', popular_id | first %}
-      {% unless product %}{% assign product = site.products | where: 'sku', popular_id | first %}{% endunless %}
+      {% if site.data.studio_render %}
+        {% assign product = site.data.studio_render.products[popular_id] | default: site.data.studio_render.skus[popular_id] %}
+      {% else %}
+        {% assign product = site.products | where: 'product_id', popular_id | first %}
+        {% unless product %}{% assign product = site.products | where: 'sku', popular_id | first %}{% endunless %}
+      {% endif %}
       {% if product %}{% unless product.product_id == page.product_id %}{% include homepage/product-card.html product=product %}{% endunless %}{% endif %}
     {% endfor %}
   </div>

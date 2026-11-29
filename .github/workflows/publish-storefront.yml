@@ -1,0 +1,76 @@
+name: Publish storefront content
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Publication environment
+        type: choice
+        options: [staging, production]
+        required: true
+      template_version:
+        description: Commit used to prepare the queued release
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: studio-publication-${{ inputs.target }}
+  queue: max
+
+jobs:
+  publish:
+    if: inputs.target == 'staging' || inputs.target == 'production'
+    runs-on: ubuntu-latest
+    environment: studio-${{ inputs.target }}
+    steps:
+      - name: Validate template version
+        env:
+          TEMPLATE_VERSION: ${{ inputs.template_version }}
+        run: |
+          if [[ ! "$TEMPLATE_VERSION" =~ ^[0-9a-f]{40}$ ]]; then
+            echo 'Expected a full commit SHA'
+            exit 1
+          fi
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check out the queued template version
+        env:
+          TEMPLATE_VERSION: ${{ inputs.template_version }}
+        run: |
+          if ! git merge-base --is-ancestor "$TEMPLATE_VERSION" "$GITHUB_SHA"; then
+            echo 'The queued template commit is outside the workflow branch history'
+            exit 1
+          fi
+          git checkout --detach "$TEMPLATE_VERSION"
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - uses: pnpm/action-setup@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '4.0.6'
+          bundler: default
+          bundler-cache: true
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --dir admin install --frozen-lockfile
+      - run: pnpm run build:css
+      - name: Prepare and activate queued content
+        run: node admin/scripts/publish-storefront.mjs --drain
+        env:
+          JEKYLL_ENV: production
+          STOREFRONT_TARGET: ${{ inputs.target }}
+          STOREFRONT_TEMPLATE_VERSION: ${{ inputs.template_version }}
+          STUDIO_BRIDGE_URL: ${{ vars.STUDIO_BRIDGE_URL }}
+          STUDIO_BRIDGE_SECRET: ${{ secrets.STUDIO_BRIDGE_SECRET }}
+          STOREFRONT_R2_ENDPOINT: ${{ vars.STOREFRONT_R2_ENDPOINT }}
+          STOREFRONT_R2_BUCKET: ${{ vars.STOREFRONT_R2_BUCKET }}
+          STOREFRONT_R2_ACCESS_KEY: ${{ secrets.STOREFRONT_R2_ACCESS_KEY }}
+          STOREFRONT_R2_SECRET_KEY: ${{ secrets.STOREFRONT_R2_SECRET_KEY }}
+          STOREFRONT_OFFER_SECRET: ${{ secrets.STOREFRONT_OFFER_SECRET }}
+          STOREFRONT_LINK_ERP_SKUS: ${{ vars.STOREFRONT_LINK_ERP_SKUS }}
+          STOREFRONT_INDEX_SEARCH: ${{ vars.STOREFRONT_INDEX_SEARCH }}

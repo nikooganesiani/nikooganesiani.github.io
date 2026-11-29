@@ -11,8 +11,8 @@ export async function requestJson(request) {
   try { return JSON.parse(text); } catch { throw new ApiError(400, 'Не удалось прочитать JSON.'); }
 }
 
-function publicationErrors(state) {
-  const errors = validateDocument(state.document, true);
+export function publicationErrors(state, options) {
+  const errors = validateDocument(state.document, true, options);
   const locked = new Map(Object.entries(state.blogSlugs || {}));
   const owners = new Map([...locked].map(([id, slug]) => [slug, id]));
   for (const article of state.document.blog || []) {
@@ -109,12 +109,12 @@ export async function handleApi(request, service, identity, config) {
   const url = new URL(request.url);
   try {
     if (request.method === 'GET' && url.pathname === '/api/session') return json({ identity, environment: service.environment, ...config });
-    if (request.method === 'GET' && url.pathname === '/api/catalog') return json(service.view());
-    if (request.method === 'GET' && url.pathname === '/api/review') return json(service.review());
-    if (request.method === 'GET' && url.pathname === '/api/history') return json({ revisions: service.store.history() });
-    if (request.method === 'GET' && url.pathname === '/api/export') return json({ format: 'enka-admin-backup', exportedAt: new Date().toISOString(), ...service.view() }, 200, { 'Content-Disposition': 'attachment; filename="enka-catalog-backup.json"' });
-    if (request.method === 'PUT' && url.pathname === '/api/draft') return json(service.save(await requestJson(request), identity));
-    if (request.method === 'POST' && url.pathname === '/api/restore') return json(service.restore(await requestJson(request), identity));
+    if (request.method === 'GET' && url.pathname === '/api/catalog') return json(await service.view());
+    if (request.method === 'GET' && url.pathname === '/api/review') return json(await service.review());
+    if (request.method === 'GET' && url.pathname === '/api/history') return json({ revisions: await (service.history ? service.history() : service.store.history()) });
+    if (request.method === 'GET' && url.pathname === '/api/export') return json({ format: 'enka-admin-backup', exportedAt: new Date().toISOString(), ...await service.view() }, 200, { 'Content-Disposition': 'attachment; filename="enka-catalog-backup.json"' });
+    if (request.method === 'PUT' && url.pathname === '/api/draft') return json(await service.save(await requestJson(request), identity));
+    if (request.method === 'POST' && url.pathname === '/api/restore') return json(await service.restore(await requestJson(request), identity));
     if (request.method === 'POST' && url.pathname === '/api/publish') return json(await service.publish(await requestJson(request), identity));
     return json({ error: 'Маршрут не найден.' }, 404);
   } catch (error) {

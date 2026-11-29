@@ -306,7 +306,11 @@ document.addEventListener('DOMContentLoaded', () => {
       const isCurrent = () => request === revision && cleanQuery(input.value) === query;
       results.setAttribute('aria-busy', 'true');
       try {
-        const [{ products }, rank] = await Promise.all([window.fetchCatalogCached(), loadRanker()]);
+        const ranker = loadRanker();
+        const candidates = window.ENKA_RELEASE_SEARCH
+          ? ranker.then(() => window.fetchReleaseSearch(query))
+          : window.fetchCatalogCached();
+        const [{ products }, rank] = await Promise.all([candidates, ranker]);
         if (!isCurrent()) return;
         const found = rank(products, query);
         results.removeAttribute('aria-busy');

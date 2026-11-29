@@ -55,7 +55,7 @@ test('Regeneration removes stale generated pages and preserves manually authored
 });
 
 function catalogContext(fetch, storage = { getItem: () => null, setItem() {} }, locale = 'ka') {
-  const context = vm.createContext({ window: { CATALOG_API_URL: 'https://example.test/catalog' }, location: { origin: 'https://example.test' }, sessionStorage: storage, fetch, AbortController, URL, setTimeout, clearTimeout, document: { addEventListener() {} } });
+  const context = vm.createContext({ window: { CATALOG_API_URL: 'https://example.test/catalog' }, location: { origin: 'https://example.test' }, sessionStorage: storage, fetch, AbortController, AbortSignal, URL, setTimeout, clearTimeout, document: { addEventListener() {} } });
   context.window.enkaI18n = { locale };
   vm.runInContext(read('assets/js/global/catalog.js'), context);
   return context;
@@ -69,6 +69,25 @@ test('Concurrent homepage, search and favorites requests share one catalog reque
   assert.equal(first, second);
   await context.window.fetchCatalogCached();
   assert.equal(calls, 1);
+});
+
+test('Prepared storefront shelves share product requests and resolve old SKU selections without the catalog download', async () => {
+  const requests = [];
+  const context = catalogContext(async url => {
+    requests.push(new URL(url).pathname);
+    if (url.includes('/v1/products/test-item')) return { ok: true, json: async () => product };
+    if (url.includes('/v1/products/12345')) return { status: 404 };
+    if (url.includes('/v1/search?')) return { ok: true, json: async () => ({ products: [product] }) };
+    throw Error('Unexpected full catalog request');
+  }, undefined, 'ru');
+  Object.assign(context.window, { ENKA_RELEASE_CATALOG: true, ENKA_RELEASE_SEARCH: true, enkaSearchQueryForms: value => [value] });
+  const [popular, recent] = await Promise.all([
+    context.window.fetchCatalogSelection(['test-item']),
+    context.window.fetchCatalogSelection(['12345', 'test-item'])
+  ]);
+  assert.deepEqual([...popular], [product]);
+  assert.deepEqual([...recent], [product, product]);
+  assert.deepEqual(requests, ['/v1/products/test-item', '/v1/products/12345', '/v1/search']);
 });
 
 test('Catalog requests and cached responses stay separate for each native language', async () => {

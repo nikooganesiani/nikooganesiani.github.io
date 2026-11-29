@@ -12,8 +12,7 @@ document.addEventListener('DOMContentLoaded', () => {
     section.setAttribute('aria-busy', 'true');
     status.textContent = track.children.length ? '' : 'პროდუქტები იტვირთება…';
     try {
-      const { products } = await window.fetchCatalogCached();
-      const selected = ids.map(id => products.find(p => String(p.id) === id || String(p.sku) === id))
+      const selected = (await window.fetchCatalogSelection(ids))
         .filter(p => window.isProductAvailable(p) && String(p.id) !== productId);
       track.innerHTML = selected.map(p => window.createProductCardHTML(p, 'pop', productId ? 'ყიდვა' : undefined)).join('');
       status.textContent = selected.length ? '' : 'ამჟამად პოპულარული პროდუქტები არ არის.';

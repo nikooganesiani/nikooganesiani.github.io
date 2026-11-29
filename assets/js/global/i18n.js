@@ -18,6 +18,8 @@
   function configure(store) { translator = createTranslator(locale, window.ENKA_TRANSLATIONS, store); }
   configure(window.ENKA_STORE);
   const t = (value, exact = false) => translator.t(value, exact);
+  const nativeProductRoutes = window.ENKA_NATIVE_PRODUCT_ROUTES;
+  const nativeProductExceptions = new Set(nativeProductRoutes?.exceptions || []);
   window.enkaRoute = value => {
     if (locale === 'ka' || typeof value !== 'string' || !/^(?:\/[^/]|\/$|https?:)/.test(value)) return value;
     let url;
@@ -25,6 +27,12 @@
     if (url.origin !== location.origin) return value;
     const routes = window.ENKA_LOCALIZED_ROUTES || {};
     const target = Object.hasOwn(routes, url.pathname) ? routes[url.pathname] : routes[url.pathname + '/'];
+    if (!target && nativeProductRoutes && /^\/product\/[a-zA-Z0-9][a-zA-Z0-9_-]*\/?$/.test(url.pathname)) {
+      const route = url.pathname.replace(/\/?$/, '/');
+      if (nativeProductRoutes.defaultAvailable !== nativeProductExceptions.has(route)) {
+        return '/' + locale + route + url.search + url.hash;
+      }
+    }
     return target ? target + url.search + url.hash : value;
   };
   window.enkaI18n = {locale,t,setStore(value){

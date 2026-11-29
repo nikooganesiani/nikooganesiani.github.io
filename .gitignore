@@ -31,3 +31,6 @@
 /admin/wrangler.local.jsonc
 /admin/wrangler.*.local.jsonc
 /admin/.dev.vars*
+/workers/*/wrangler.*.local.jsonc
+/workers/.local/
+/workers/*/.local/

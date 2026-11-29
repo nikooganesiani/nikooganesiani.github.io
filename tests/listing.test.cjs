@@ -6,7 +6,7 @@ const vm = require('node:vm');
 const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
 const structure = { kitchen: { title: 'სამზარეულო', subs: [{ id: 'coffee', name: 'ყავა' }] }, home: { title: 'სახლი', subs: [] } };
 function context(extra = {}) {
-  const scope = vm.createContext({ URL, URLSearchParams, setTimeout, clearTimeout,
+  const scope = vm.createContext({ URL, URLSearchParams, AbortController, setTimeout, clearTimeout,
     document: { addEventListener() {} }, window: { location: { search: '', hash: '' }, CATALOG_STRUCTURE: structure }, ...extra });
   for (const file of ['admin/public/store-engine.js', 'assets/js/global/catalog.js', 'assets/js/global/catalog-search.js', 'assets/js/main/catalog-listing.js']) vm.runInContext(read(file), scope);
   return scope;
@@ -120,7 +120,7 @@ test('Facets preserve URL state and combine search scope, OR selections, availab
 });
 
 // A minimal DOM exercises async loading, UI events, history, pagination and staged mobile filters.
-function harness({ mode = 'category', search = '', blockedStorage = false, width = 390 } = {}) {
+function harness({ mode = 'category', search = '', blockedStorage = false, width = 390, indexed = false } = {}) {
   let document;
   class Element {
     constructor(tag = 'div', id = '') { this.tagName = tag; this.id = id; this.children = []; this.dataset = {}; this.attributes = {}; this.style = {}; this.listeners = {}; this.value = ''; this.textContent = ''; this.hidden = false; this.classes = new Set();
@@ -182,7 +182,7 @@ function harness({ mode = 'category', search = '', blockedStorage = false, width
     'listingScrollLeft', 'listingScrollRight', 'mobileFilterModal', 'listingMobileFacets', 'minPrice', 'maxPrice', 'sortSelect',
     'listingResults', 'listingSidebar', 'listingFacets', 'listingPriceForm', 'priceSlider', 'priceSelection', 'rangeMin', 'rangeMax', 'sortMenu', 'specFacets', 'listingBrandQuery', 'listingBrands',
     'listingStock', 'listingOffers', 'activeFilters', 'activeFiltersText', 'mobileFilterDot', 'categoryMainTitle', 'filtersBar',
-    'loadMoreContainer', 'loadMoreBtn', 'paginationCounterText', 'paginationProgressBar', 'resetFilters',
+    'loadMoreContainer', 'loadMoreBtn', 'loadPreviousBtn', 'paginationCounterText', 'paginationProgressBar', 'resetFilters',
     'mobileFilterBtn', 'mobileFilterPreview', 'mobileApplyBtn', 'mobileResetBtn', 'gridToggleBtn', 'gridIconCompact', 'gridIconSingle',
     ...(mode === 'search' ? ['searchResultsGrid', 'listingSearchInput', 'listingSearchTitle', 'listingSearchForm', 'listingDiscovery'] : ['catalogContainer'])
   ];
@@ -213,11 +213,22 @@ function harness({ mode = 'category', search = '', blockedStorage = false, width
       nodes.mobileFilterModal.fire('modal:close');
     } };
   const scope = context({ document, window, requestAnimationFrame: fn => fn(), localStorage: { getItem() { if (blockedStorage) throw Error('blocked'); return null; }, setItem() { if (blockedStorage) throw Error('blocked'); } } });
-  window.fetchCatalogCached = () => new Promise((resolve, reject) => pending.push({ resolve, reject }));
+  window.fetchCatalogCached = () => {
+    assert.ok(!indexed, 'Prepared categories must use only the listing endpoint');
+    return new Promise((resolve, reject) => pending.push({ resolve, reject }));
+  };
+  window.ENKA_RELEASE_SEARCH = indexed;
+  window.fetchReleaseListing = (state, limit, signal) =>
+    new Promise((resolve, reject) => pending.push({ state, limit, signal, resolve, reject }));
   window.CatalogListing.mount(mode);
   const flush = async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); };
   return { nodes, preset, pending, history, location, document, grid: nodes[mode === 'search' ? 'searchResultsGrid' : 'catalogContainer'],
     async resolve(products,store) { pending.at(-1).resolve({ products,store }); await flush(); }, async reject() { pending.at(-1).reject(Error('offline')); await flush(); },
+    async replyPage(products, { page = 1, total, release = 'release', priceWindow = '-1' }) {
+      pending.at(-1).resolve({ products, page, total, release, priceWindow,
+        facets: { price: [1, 40], brands: [], stock: {}, specs: {}, pills: {}, pillTotal: total } });
+      await flush();
+    },
     backTo(search) { location.search = search; location.pathname = '/' + mode + '/'; handlers.popstate(); },
     resize(nextWidth) {
       const previous = width;
@@ -259,6 +270,32 @@ test('Pagination appends unique cards, restores on Back, and resets after filter
   h.nodes.listingPriceForm.fire('submit');
   assert.equal(h.grid.children.length, 5); assert.equal(h.grid.children[0].dataset.productId, 'item-4');
   assert.ok(!h.location.search.includes('page=')); assert.ok(h.location.search.includes('max=5'));
+});
+
+test('Prepared categories append server pages and restore the loaded slice on Back', async () => {
+  const h = harness({ indexed: true });
+  const items = Array.from({ length: 38 }, (_, i) => ({ id: 'indexed-' + i, name: 'Fixture ' + i, price: i + 1 }));
+  assert.equal(h.pending[0].limit, 16);
+  await h.replyPage(items.slice(0, 16), { total: items.length });
+  assert.equal(h.grid.children.length, 16);
+  h.nodes.loadMoreBtn.click();
+  assert.equal(h.pending.at(-1).state.page, 2);
+  await h.replyPage(items.slice(16, 32), { page: 2, total: items.length });
+  assert.equal(h.grid.children.length, 32);
+  h.nodes.loadMoreBtn.click();
+  await h.replyPage(items.slice(32), { page: 3, total: items.length });
+  assert.equal(h.grid.children.length, 38);
+  h.backTo('?page=2');
+  await h.replyPage(items.slice(16, 32), { page: 2, total: items.length });
+  assert.equal(h.grid.children.length, 32);
+  assert.equal(h.nodes.paginationProgressBar.max, 38);
+  h.nodes.sortMenu.fire('change', { target: { value: 'price-desc' } });
+  const stale = h.pending.at(-1);
+  h.nodes.sortMenu.fire('change', { target: { value: 'price-asc' } });
+  assert.equal(stale.signal.aborted, true);
+  assert.equal(h.pending.at(-1).state.sort, 'price-asc');
+  await h.replyPage(items.slice(0, 16), { total: items.length });
+  assert.equal(h.grid.children.length, 16);
 });
 
 test('Responsive page sizes apply to results, Load More and history', async () => {

@@ -1,0 +1,270 @@
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { storefrontRoutePlan } from '../server/storefront-route-plan.mjs';
+import { categoryBrowseSize } from '../../workers/storefront/category-browse.mjs';
+import { publicationDispatcher } from '../server/dispatch-publication.mjs';
+import { storefrontSitemaps } from '../server/storefront-sitemap.mjs';
+import { serveStorefrontRelease } from '../../workers/storefront/release-reader.mjs';
+import { serveStorefrontSearch } from '../../workers/storefront/search.mjs';
+import { prepareOrderOffers, storefrontOrderOffer } from '../../workers/storefront/order-offers.mjs';
+import {
+  activateStorefrontRelease, addRetiredStorefrontRoutes, prepareStorefrontRelease, readActiveRelease, rollbackStorefrontRelease
+} from '../../workers/storefront/release-storage.mjs';
+
+const require = createRequire(import.meta.url);
+const { Miniflare, convertV4MiniflareOptions } = createRequire(require.resolve('wrangler/package.json'))('miniflare');
+const workerDirectory = new URL('../../workers/storefront/', import.meta.url);
+const variant = (body, contentType = 'text/html; charset=utf-8', startsAt = null) => ({ startsAt, body, contentType });
+
+test('Publication dispatch can restart an expired build without interrupting an active executor', async () => {
+  let requests = 0;
+  const dispatch = publicationDispatcher(
+    { repository: 'test/storefront', reference: 'release', token: 'fixture', environment: 'staging' },
+    async (_url, request) => {
+      assert.deepEqual(JSON.parse(request.body), {
+        ref: 'release', inputs: { target: 'staging', template_version: 'queued-template' }
+      });
+      requests++;
+      return new Response(null, { status: 204 });
+    }
+  );
+  await dispatch({ stage: 'building', lease_until: '2100-01-01T00:00:00Z' });
+  await dispatch({ stage: 'published', lease_until: '2000-01-01T00:00:00Z' });
+  assert.equal(requests, 0);
+  await dispatch({ stage: 'building', lease_until: '2000-01-01T00:00:00Z', template_version: 'queued-template' });
+  await dispatch({ stage: 'prepared', lease_until: '2000-01-01T00:00:00Z', template_version: 'queued-template' });
+  assert.equal(requests, 2);
+});
+
+test('A sitemap with more than 50,000 entries is published behind the existing sitemap URL', () => {
+  const entry = '<url><loc>https://example.test/product/example/</loc></url>';
+  const xml = size => '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + entry.repeat(size) + '</urlset>';
+  assert.deepEqual(storefrontSitemaps(xml(50_000), 'https://example.test'), { '/sitemap.xml': xml(50_000) });
+  const maps = storefrontSitemaps(xml(50_001), 'https://example.test');
+  assert.match(maps['/sitemap.xml'], /<sitemapindex /);
+  assert.match(maps['/sitemap.xml'], /https:\/\/example\.test\/sitemap-2\.xml/);
+  assert.equal([...maps['/sitemap-1.xml'].matchAll(/<url>/g)].length, 50_000);
+  assert.equal([...maps['/sitemap-2.xml'].matchAll(/<url>/g)].length, 1);
+});
+
+test('Category HTML updates the affected page and removes pages left empty by a deletion', () => {
+  const products = Array.from({ length: categoryBrowseSize * 2 + 1 }, (_, index) => ({
+    id: 'item-' + String(index).padStart(4, '0'), categories: ['kitchen'], subcategories: ['coffee'], price: '49'
+  }));
+  const catalog = { catalog: { products }, store: { categories: [{ id: 'kitchen', subs: [{ id: 'coffee' }] }] } };
+  const row = value => ({ kind: 'product', key: value.id, content: { value } });
+  const removed = value => ({ kind: 'product', key: value.id, content: null });
+  const pageTwoProduct = products[categoryBrowseSize + 7];
+  const changed = storefrontRoutePlan(catalog, [{ before: row({ ...pageTwoProduct, price: '55' }), after: row(pageTwoProduct) }]);
+  assert.deepEqual(changed.routes.filter(route => route.startsWith('/category/') && route.includes('_browse')),
+    ['/category/kitchen/_browse/2/', '/category/kitchen/coffee/_browse/2/', '/category/_browse/2/']);
+  assert.equal(changed.removed.length, 0);
+  const last = products.at(-1);
+  const shorter = { ...catalog, catalog: { products: products.slice(0, -1) } };
+  const deletion = storefrontRoutePlan(shorter, [{ before: row(last), after: removed(last) }]);
+  assert.ok(deletion.routes.includes('/ru/category/kitchen/_browse/2/'), 'Previous page loses its next link');
+  assert.ok(deletion.removed.includes('/en/category/kitchen/coffee/_browse/3/'));
+  assert.ok(deletion.removed.includes('/category/_browse/3/'));
+  assert.ok(deletion.routes.every(route => !route.endsWith('_browse/3/')));
+});
+
+test('Public category reads are pinned to the active release and never reuse prices across a scheduled window', async () => {
+  let active = 'one';
+  const validWindow = Date.parse('2026-12-01T00:00:00Z');
+  const entries = new Map();
+  const cache = {
+    match: async key => entries.get(key.url)?.clone(),
+    put: async (key, response) => { entries.set(key.url, response); }
+  };
+  const env = {
+    STUDIO_SEARCH_URL: 'https://edge.example', STUDIO_SEARCH_SECRET: 'fixture',
+    STOREFRONT_RELEASES: { get: async key => ({
+      json: async () => key.endsWith('/active.json') ? { id: active } : { draftRevision: active === 'one' ? 5 : 4, priceWindows: [validWindow] }
+    }) }
+  };
+  const upstream = [];
+  const fetchListing = async (_url, { body }) => {
+    upstream.push(JSON.parse(body));
+    return Response.json({ price: upstream.at(-1).args.p_at >= validWindow ? 39 : 49 });
+  };
+  const listing = time => serveStorefrontSearch(
+    new Request('https://storefront.example/v1/listing?category=kitchen&lang=ru&limit=16&revision=99'),
+    env, fetchListing, { cache, now: time }
+  );
+  assert.equal((await (await listing(validWindow - 1000)).json()).price, 49);
+  assert.equal((await (await listing(validWindow - 1)).json()).price, 49);
+  assert.equal(upstream.length, 1);
+  assert.equal(upstream[0].rpc, 'enka_studio_storefront_listing');
+  assert.equal(upstream[0].args.p_revision, 5);
+  assert.equal(upstream[0].args.p_locale, 'ru');
+  assert.equal((await (await listing(validWindow)).json()).price, 39);
+  assert.equal(upstream.length, 2);
+  active = 'parent';
+  const reverted = await listing(validWindow + 1);
+  assert.equal(reverted.headers.get('X-Enka-Publication'), 'parent');
+  assert.equal(upstream.at(-1).args.p_revision, 4);
+  assert.equal(upstream.length, 3);
+});
+
+test('R2 releases switch without serving an old 404 and can be restored', async () => {
+  const miniflare = new Miniflare(convertV4MiniflareOptions({
+    modulesRoot: fileURLToPath(workerDirectory),
+    modules: ['worker.mjs', 'release-reader.mjs', 'release-storage.mjs', 'search.mjs', 'category-browse.mjs'].map(name => ({
+      type: 'ESModule', path: fileURLToPath(new URL(name, workerDirectory))
+    })),
+    compatibilityDate: '2026-11-01',
+    r2Buckets: { STOREFRONT_RELEASES: 'test-storefront-releases' }
+  }));
+  try {
+    const bucket = await miniflare.getR2Bucket('STOREFRONT_RELEASES');
+    const prepare = (id, parent, routes) => prepareStorefrontRelease(bucket, {
+      id, parent, routes, draftRevision: parent ? 2 : 1, templateVersion: 'fixture'
+    });
+    const get = (url, init) => miniflare.dispatchFetch('https://storefront.example' + url, init);
+    const offerSecret = 'test storefront signing key';
+    const offerCatalog = price => ({ ka: { products: [{ id: 'offer', sku: 'OFFER-SKU', price }] } });
+    const orderItem = { site_id: 'offer', quantity: 1 };
+    const initialOffers = offerCatalog(49);
+    const offerRoutes = async (catalogs, releaseId) => Object.fromEntries(
+      Object.entries(await prepareOrderOffers(catalogs, releaseId, offerSecret))
+        .map(([route, artifact]) => [route, [{ startsAt: null, ...artifact }]])
+    );
+    const base = await prepare('initial', null, {
+      ...await offerRoutes(initialOffers, 'initial'),
+      '/': [variant('<h1>Previous banner</h1>')],
+      '/404.html': [variant('<h1>Page unavailable</h1>')],
+      '/assets/compiled/0000000000000000.js': [variant('old tab bundle', 'application/javascript')],
+      '/category/demo/': [variant('<h1>Previous category</h1>')],
+      '/category/demo/_browse/2/': [variant('<h1>Previous category, page 2</h1>')],
+      '/search/index.json': [variant('[]', 'application/json')],
+      '/sitemap.xml': [variant('<sitemapindex/>', 'application/xml')],
+      '/sitemap-1.xml': [variant('<urlset/>', 'application/xml')],
+      '/v1/feed.xml': [variant('<rss/>', 'application/xml')]
+    });
+    const initial = await activateStorefrontRelease(bucket, base.id, null);
+    assert.equal((await get('/sitemap-1.xml')).status, 200);
+    assert.match(await (await get('/category/demo/?browse=2')).text(), /Previous category, page 2/);
+    const missing = await get('/product/item/');
+    assert.equal(missing.status, 404);
+    assert.equal(missing.headers.get('Cache-Control'), 'no-store');
+
+    const timestamp = Date.parse('2026-12-01T00:00:00+04:00');
+    const product = [
+      variant('<h1>Product 49 ₾</h1>'),
+      variant('<h1>Product on offer 39 ₾</h1>', 'text/html', timestamp),
+      variant('<h1>Product 49 ₾</h1>', 'text/html', timestamp + 60000)
+    ];
+    const patch = {
+      ...await offerRoutes(offerCatalog(39), 'updated'),
+      '/': [variant('<h1>Next banner</h1>')],
+      '/product/item/': product,
+      '/ru/product/item/': [variant('<h1>Товар</h1>')],
+      '/en/product/item/': [variant('<h1>Product</h1>')],
+      '/category/demo/': [variant('<a href="/product/item/">Product</a>')],
+      '/category/demo/_browse/2/': null,
+      '/search/index.json': [variant('["item"]', 'application/json')],
+      '/sitemap.xml': [variant('<urlset/>', 'application/xml')],
+      '/v1/feed.xml': [variant('<rss><item>item</item></rss>', 'application/xml')],
+      '/catalog?lang=ru&include=blog': [variant('{"products":["item"],"_enkaBlog":[]}', 'application/json')]
+    };
+    let objectsWritten = 0;
+    const interrupted = {
+      get: (...args) => bucket.get(...args),
+      async put(...args) {
+        if (args[0].includes('/objects/') && ++objectsWritten === 3) throw new Error('Publishing stopped');
+        return bucket.put(...args);
+      }
+    };
+    await assert.rejects(() => prepareStorefrontRelease(interrupted, {
+      id: 'updated', parent: initial.id, routes: patch, draftRevision: 2, templateVersion: 'fixture'
+    }), /Publishing stopped/);
+    assert.equal((await get('/product/item/')).status, 404);
+    assert.equal((await readActiveRelease(bucket)).id, initial.id);
+
+    const next = await prepare('updated', initial.id, patch);
+    assert.equal((await get('/product/item/')).status, 404, 'Preparing pages cannot change the active release');
+    assert.deepEqual(await prepare('updated', initial.id, patch), next);
+    await assert.rejects(() => prepare('updated', initial.id, { '/': [variant('Different')] }), /different storefront manifest/);
+    let reusedWrites = 0;
+    const tracked = {
+      get: (...args) => bucket.get(...args),
+      async put(...args) {
+        if (args[0].includes('/objects/')) reusedWrites++;
+        return bucket.put(...args);
+      }
+    };
+    const unchanged = await prepareStorefrontRelease(tracked, {
+      id: 'same-content', parent: next.id, routes: patch, draftRevision: 3, templateVersion: 'fixture'
+    });
+    assert.equal(reusedWrites, 0);
+    assert.deepEqual(unchanged.shards, next.shards);
+
+    await prepare('other', initial.id, { '/': [variant('Concurrent publisher')] });
+    const updated = await activateStorefrontRelease(bucket, next.id, initial);
+    await assert.rejects(() => activateStorefrontRelease(bucket, 'other', initial), /finished first/);
+    assert.equal((await activateStorefrontRelease(bucket, next.id, initial)).etag, updated.etag);
+    assert.equal((await readActiveRelease(bucket)).id, 'updated');
+    assert.equal((await get('/category/demo/?browse=2')).status, 404);
+    assert.equal((await get('/sitemap-1.xml')).status, 404);
+    const offerId = initialOffers.ka.products[0].offer_id;
+    assert.equal((await storefrontOrderOffer(bucket, offerSecret, orderItem, offerId)).unit_price, 49);
+    assert.equal((await storefrontOrderOffer(bucket, offerSecret, orderItem)).unit_price, 39);
+    assert.equal((await storefrontOrderOffer(bucket, offerSecret, orderItem, offerId.replace('.49.', '.1.'))).unit_price, 39);
+
+    const first = await get('/product/item/');
+    assert.equal(first.status, 200);
+    assert.match(await first.text(), /<h1>Product 49 ₾<\/h1>/);
+    assert.equal(first.headers.get('X-Enka-Publication'), 'updated');
+    assert.equal((await get('/product/item/', { headers: { 'If-None-Match': first.headers.get('ETag') } })).status, 304);
+    assert.equal((await get('/ru/product/item/')).status, 200);
+    assert.equal((await get('/en/product/item/')).status, 200);
+    assert.match(await (await get('/category/demo/')).text(), /\/product\/item\//);
+    assert.deepEqual(await (await get('/search/index.json')).json(), ['item']);
+    assert.match(await (await get('/v1/feed.xml')).text(), /<item>item<\/item>/);
+    const catalog = await get('/catalog?include=blog&lang=ru');
+    assert.deepEqual(await catalog.json(), { products: ['item'], _enkaBlog: [] });
+    assert.equal(catalog.headers.get('Access-Control-Allow-Origin'), '*');
+
+    const direct = at => serveStorefrontRelease(new Request('https://storefront.example/product/item/'), bucket, { now: at });
+    assert.match(await (await direct(timestamp - 1)).text(), /49 ₾/);
+    assert.match(await (await direct(timestamp)).text(), /39 ₾/);
+    assert.match(await (await direct(timestamp + 60000)).text(), /49 ₾/);
+
+    const restored = await rollbackStorefrontRelease(bucket, updated);
+    assert.equal(restored.id, 'initial');
+    assert.notEqual(restored.etag, initial.etag);
+    assert.equal((await get('/product/item/')).status, 404);
+    assert.match(await (await get('/')).text(), /Previous banner/);
+    assert.equal((await storefrontOrderOffer(bucket, offerSecret, orderItem)).unit_price, 49);
+    await assert.rejects(() => activateStorefrontRelease(bucket, next.id, initial), /finished first/);
+
+    const removal = storefrontRoutePlan({ catalog: { products: [] } }, [{
+      before: { kind: 'product', key: 'offer', content: { value: { categories: ['demo'] } } },
+      after: { kind: 'product', key: 'offer', content: null }
+    }]);
+    assert(removal.removed.includes('/_offers/current/offer'));
+    assert(removal.removed.includes('/v1/products/offer?lang=ru'));
+    const partialRoutes = Object.fromEntries(removal.removed.map(route => [route, null]));
+    const partial = await prepare('partial-removal', restored.id, partialRoutes);
+    const removed = await activateStorefrontRelease(bucket, partial.id, restored);
+    assert.deepEqual(await storefrontOrderOffer(bucket, offerSecret, orderItem, offerId), { orderable: false, site_id: 'offer' });
+    assert.equal((await get('/category/demo/')).status, 200);
+
+    const fullRoutes = {
+      '/': [variant('<h1>Fresh baseline</h1>')],
+      '/404.html': [variant('<h1>Page unavailable</h1>')]
+    };
+    await addRetiredStorefrontRoutes(bucket, removed.id, fullRoutes);
+    assert.equal(fullRoutes['/category/demo/'], null);
+    const full = await prepare('full-removal', removed.id, fullRoutes);
+    const fullActive = await activateStorefrontRelease(bucket, full.id, removed);
+    assert.equal((await get('/category/demo/')).status, 404);
+    assert.equal(await (await get('/assets/compiled/0000000000000000.js')).text(), 'old tab bundle');
+    await rollbackStorefrontRelease(bucket, fullActive);
+    assert.equal((await get('/category/demo/')).status, 200);
+  } finally {
+    await miniflare.dispose();
+  }
+});

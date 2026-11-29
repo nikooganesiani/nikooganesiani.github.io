@@ -19,12 +19,22 @@ export function safeMedia(value) {
   if (/^\/media\/[a-f0-9-]+\.webp$/.test(value)) return true;
   try { const url = new URL(value); return url.protocol === 'https:' && !url.username && !url.password; } catch { return false; }
 }
-export function validateDocument(document, publishing = false) {
+export function validateProductPricing(product, label = `Товар ${product.id}`) {
+  const errors = [];
+  const price = priceOf(product.price);
+  if (!Number.isFinite(price) || price < 0) errors.push(`${label}: некорректная цена.`);
+  if (product.oldPrice !== '' && product.oldPrice != null && (!Number.isFinite(priceOf(product.oldPrice)) || priceOf(product.oldPrice) <= price)) {
+    errors.push(`${label}: старая цена должна быть больше текущей.`);
+  }
+  if (product.stockStatus && !Object.hasOwn(STOCK_LABELS, product.stockStatus)) errors.push(`${label}: неизвестный статус наличия.`);
+  return errors;
+}
+export function validateDocument(document, publishing = false, { legacyLimits = true, allowEmpty = false } = {}) {
   const errors = [];
   if (!plain(document) || !plain(document.catalog) || !Array.isArray(document.catalog.products)) return ['Ожидается каталог с массивом products.'];
   const products = document.catalog.products;
-  if (!products.length) errors.push('Пустой каталог нельзя сохранить или опубликовать.');
-  if (products.length > 2000) errors.push('Максимум 2000 товаров в этой версии панели.');
+  if (!products.length && !allowEmpty) errors.push('Пустой каталог нельзя сохранить или опубликовать.');
+  if (legacyLimits && products.length > 2000) errors.push('Максимум 2000 товаров в этой версии панели.');
   const ids = new Set();
   for (const [index, product] of products.entries()) {
     const label = `Товар ${product?.id || index + 1}`;
@@ -33,9 +43,7 @@ export function validateDocument(document, publishing = false) {
     if (ids.has(product.id)) errors.push(`${label}: повторяющийся ID.`);
     ids.add(product.id);
     if (typeof product.name !== 'string' || !product.name.trim() || product.name.length > 500) errors.push(`${label}: заполните название (до 500 символов).`);
-    if (!Number.isFinite(priceOf(product.price)) || priceOf(product.price) < 0) errors.push(`${label}: некорректная цена.`);
-    if (product.oldPrice !== '' && product.oldPrice != null && (!Number.isFinite(priceOf(product.oldPrice)) || priceOf(product.oldPrice) <= priceOf(product.price))) errors.push(`${label}: старая цена должна быть больше текущей.`);
-    if (product.stockStatus && !Object.hasOwn(STOCK_LABELS, product.stockStatus)) errors.push(`${label}: неизвестный статус наличия.`);
+    errors.push(...validateProductPricing(product, label));
     if (!Array.isArray(product.images) || product.images.length > 30 || product.images.some(image => !safeMedia(image))) errors.push(`${label}: изображения должны быть HTTPS-ссылками; максимум 30.`);
     if (product.cardImages !== undefined) {
       const { originalName, validWidth } = globalThis.EnkaCardImages;
@@ -66,13 +74,18 @@ export function validateDocument(document, publishing = false) {
     attributeSources.add(attribute.source);
   }
   for (const id of Object.keys(document.attributes || {})) if (!/^attribute-[a-z0-9-]+$/.test(id)) errors.push('Неверный идентификатор характеристики.');
-  const attributes = Object.values(document.attributes || {}).filter(attribute => plain(attribute) && typeof attribute.source === 'string' && plain(attribute.labels));
+  const attributes = new Map();
+  for (const attribute of Object.values(document.attributes || {})) {
+    if (plain(attribute) && typeof attribute.source === 'string' && plain(attribute.labels) && !attributes.has(attribute.source)) {
+      attributes.set(attribute.source, attribute);
+    }
+  }
   for (const product of products) {
     if (!plain(product?.specs)) continue;
     for (const locale of LOCALES) {
       const labels = new Set();
       for (const source of Object.keys(product.specs)) {
-        const entry = attributes.find(attribute => attribute.source === source)?.labels[locale];
+        const entry = attributes.get(source)?.labels[locale];
         const label = validEntry(entry) && entry.approved && entry.source === source && entry.text.trim() ? entry.text : source;
         if (labels.has(label)) errors.push(`Товар ${product.id}: два названия характеристик совпадают в переводе ${locale.toUpperCase()}: «${label}».`);
         labels.add(label);
@@ -81,8 +94,22 @@ export function validateDocument(document, publishing = false) {
   }
   if (document.store !== undefined && !errors.length) errors.push(...storeEngine.validate(document.store, products));
   errors.push(...validateBlog(document.blog, publishing));
-  if (new TextEncoder().encode(JSON.stringify(document)).length > 3500000) errors.push('Каталог с переводами превышает 3,5 МБ. Разделите импорт.');
+  if (legacyLimits && new TextEncoder().encode(JSON.stringify(document)).length > 3500000) errors.push('Каталог с переводами превышает 3,5 МБ. Разделите импорт.');
   return [...new Set(errors)].slice(0, 100);
+}
+
+export function detachProductReferences(document, productId) {
+  for (const category of document.store?.categories || []) for (const subcategory of category.subs) {
+    if (subcategory.imageProductId !== productId) continue;
+    delete subcategory.imageProductId;
+    delete subcategory.imageIndex;
+  }
+  for (const article of document.blog || []) for (const field of ['productIds', 'excludeIds']) {
+    article.placements[field] = article.placements[field].filter(id => id !== productId);
+  }
+  for (const block of document.store?.home || []) {
+    if (block.type === 'products') block.productIds = block.productIds.filter(id => id !== productId);
+  }
 }
 function validEntry(entry) {
   return plain(entry) && typeof entry.text === 'string' && entry.text.length <= 30000 && typeof entry.source === 'string' && entry.source.length <= 30000 && typeof entry.approved === 'boolean';

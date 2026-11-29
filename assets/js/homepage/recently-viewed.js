@@ -15,8 +15,7 @@ document.addEventListener('DOMContentLoaded', () => {
     section.setAttribute('aria-busy', 'true');
     status.textContent = 'პროდუქტები იტვირთება…';
     try {
-      const { products } = await window.fetchCatalogCached();
-      const selected = ids.map(id => products.find(p => String(p.id) === id || String(p.sku) === id)).filter(Boolean);
+      const selected = (await window.fetchCatalogSelection(ids)).filter(Boolean);
       track.innerHTML = selected.map(p => window.createProductCardHTML(p, 'rec')).join('');
       status.textContent = '';
       section.hidden = !selected.length;

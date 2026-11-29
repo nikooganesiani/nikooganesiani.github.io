@@ -182,6 +182,8 @@
     const listingPageSize = () => wide.matches ? 20 : tablet.matches ? 18 : 16;
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const discoveryPanel = byId('listingDiscovery');
+    const indexedSearch = search && window.ENKA_RELEASE_SEARCH;
+    const indexedCategory = !search && window.ENKA_RELEASE_SEARCH;
     const text = (id, value) => { if (byId(id)) byId(id).textContent = value; };
     const hide = (id, value) => { if (byId(id)) byId(id).hidden = value; };
     const icon = (name, size) => window.EnkaIcons?.render(name, size) || '';
@@ -195,6 +197,10 @@
     let brands = new Map();
     let loaded = false;
     let pending = false;
+    let listingRequest;
+    let listingResponse;
+    let listingScope;
+    const listingPages = new Map();
     let pageSize = listingPageSize();
     let previousEnd = 0;
     let previousContext;
@@ -217,7 +223,7 @@
       document.title = title + ' – ENKA Electronics';
     }
 
-    function renderPills(source) {
+    function renderPills(source, remote) {
       const useSubs = state.category !== 'all' && (categoryInfo(state.category) || source.some(product => matches(categories(product), state.category)));
       const field = useSubs ? 'sub' : 'category';
       const selected = state[field];
@@ -225,12 +231,20 @@
       const counts = new Map();
       const available = new Set();
       let total = 0;
-      for (const product of section) {
-        const keys = useSubs ? subs(product) : categories(product);
-        keys.forEach(key => available.add(key));
-        if (!matchesFacets(product, state)) continue;
-        total++;
-        keys.forEach(key => counts.set(key, (counts.get(key) || 0) + 1));
+      if (remote) {
+        total = remote.pillTotal;
+        for (const [key, count] of Object.entries(remote.pills)) {
+          available.add(key);
+          counts.set(key, count);
+        }
+      } else {
+        for (const product of section) {
+          const keys = useSubs ? subs(product) : categories(product);
+          keys.forEach(key => available.add(key));
+          if (!matchesFacets(product, state)) continue;
+          total++;
+          keys.forEach(key => counts.set(key, (counts.get(key) || 0) + 1));
+        }
       }
       const configured = useSubs ? (categoryInfo(state.category)?.subs || []).map(item => [slug(item.id), item.name]) :
         Object.entries(window.CATALOG_STRUCTURE || {}).map(([key, info]) => [slug(key), info.title]);
@@ -303,52 +317,54 @@
     }
 
     function renderFacets(current, source = baseProducts(products, current)) {
-      const scope = source.filter(product => inSection(product, current));
+      const remote = listingResponse?.facets;
+      const scope = remote ? [] : source.filter(product => inSection(product, current));
       const prices = scope.map(product => product.priceValue).filter(price => price > 0);
-      priceDomain = prices.length ? [Math.floor(Math.min(...prices)), Math.ceil(Math.max(...prices))] : [0, 0];
+      priceDomain = remote?.price ?? (prices.length ? [Math.floor(Math.min(...prices)), Math.ceil(Math.max(...prices))] : [0, 0]);
       syncSlider(current);
-      const hasSpecs = renderSpecs(scope, current);
+      const hasSpecs = renderSpecs(scope, current, remote?.specs);
       const hasPrice = priceDomain[0] < priceDomain[1] || current.min !== '' || current.max !== '';
       hide('priceFacet', !hasPrice);
-      const brandCounts = new Map();
-      const stockCounts = new Map();
-      let sales = 0;
+      const brandCounts = new Map((remote?.brands || []).map(item => [item.key, item.total]));
+      const stockCounts = new Map(Object.entries(remote?.stock || {}));
+      let sales = remote?.saleCount ?? 0;
       for (const product of scope) {
         if (product.brandKey && matchesFacets(product, current, 'brands')) brandCounts.set(product.brandKey, (brandCounts.get(product.brandKey) || 0) + 1);
         if (product.stockKey && matchesFacets(product, current, 'stock')) stockCounts.set(product.stockKey, (stockCounts.get(product.stockKey) || 0) + 1);
         if (product.discount && matchesFacets(product, current, 'sale')) sales++;
       }
 
-      const brandOptions = [...new Set([...scope.map(product => product.brandKey).filter(Boolean), ...current.brands])].map(key => ({
+      const availableBrands = remote ? remote.brands.map(item => item.key) : scope.map(product => product.brandKey).filter(Boolean);
+      const brandOptions = [...new Set([...availableBrands, ...current.brands])].map(key => ({
         key, label: brands.get(key) || key, total: brandCounts.get(key) || 0, selected: current.brands.includes(key)
       })).sort((a, b) => a.label.localeCompare(b.label, window.enkaI18n?.locale || 'ka'));
       const brandTerm = slug(brandQuery.value);
       const visibleBrands = brandOptions.filter(({ key, selected }) => selected || key.includes(brandTerm));
-      const hasBrands = current.brands.length > 0 || brandOptions.length > 1 || (brandOptions.length === 1 && scope.some(p => !p.brandKey));
+      const hasBrands = current.brands.length > 0 || brandOptions.length > 1 || (brandOptions.length === 1 && (remote?.noBrand ?? scope.some(p => !p.brandKey)));
       hide('listingBrandFacet', !hasBrands);
       hide('listingBrandSearch', brandOptions.length <= 7 && !brandQuery.value);
       hide('listingBrandsEmpty', !brandTerm || Boolean(visibleBrands.length));
       renderOptions('listingBrands', 'brands', visibleBrands);
 
-      const knownStock = new Set(scope.map(product => product.stockKey));
+      const knownStock = new Set(remote ? Object.keys(remote.stock) : scope.map(product => product.stockKey));
       const stock = Object.entries(STOCK_LABELS).filter(([key]) => knownStock.has(key) || current.stock.includes(key)).map(([key, label]) => ({
         key, label, total: stockCounts.get(key) || 0, selected: current.stock.includes(key)
       }));
       const hasStock = current.stock.length > 0 || (stock.length > 0 && knownStock.size > 1);
       hide('listingStockFacet', !hasStock);
       renderOptions('listingStock', 'stock', stock);
-      const hasOffers = current.sale || (scope.some(p => p.discount > 0) && scope.some(p => !p.discount));
+      const hasOffers = current.sale || (remote?.mixedSale ?? (scope.some(p => p.discount > 0) && scope.some(p => !p.discount)));
       hide('listingOfferFacet', !hasOffers);
       renderOptions('listingOffers', 'sale', [{ key: '1', label: SALE_LABEL, total: sales, selected: current.sale }]);
       return hasPrice || hasBrands || hasStock || hasOffers || hasSpecs || !byId('listingPillsWrapper').hidden;
     }
 
-    function renderSpecs(scope, current) {
+    function renderSpecs(scope, current, remote) {
       const host = byId('specFacets');
-      const groups = new Map();
+      const groups = new Map(Object.entries(remote || {}).map(([key, values]) => [key, new Map(Object.entries(values))]));
       const choices = current.specs || [];
       // Only compare specifications within a section, or within a homogeneous search result.
-      if (current.category !== 'all' || current.sub !== 'all' || (current.query && scope.length && subs(scope[0]).some(id => scope.every(p => subs(p).includes(id))))) {
+      if (!remote && (current.category !== 'all' || current.sub !== 'all' || (current.query && scope.length && subs(scope[0]).some(id => scope.every(p => subs(p).includes(id)))))) {
         for (const product of scope) for (const [key, value] of product.attributes) {
           if (!groups.has(key)) groups.set(key, new Map());
           const counts = groups.get(key);
@@ -619,24 +635,28 @@
         sortDirection.toggleAttribute('hidden', !direction);
       }
       syncPrices(state, writePrices);
-      const source = baseProducts(products, state);
-      renderPills(source);
+      const remote = indexedCategory ? listingResponse : null;
+      const source = remote ? products : baseProducts(products, state);
+      renderPills(source, remote?.facets);
       const hasFacets = renderFacets(state, source);
       const canReset = renderActiveFilters(animate);
-      const filtered = sortResults(filterResults(source, state), state);
-      const showTools = canReset || filtered.length > 0;
+      const filtered = remote ? source : sortResults(filterResults(source, state), state);
+      const total = remote?.total ?? filtered.length;
+      const showTools = canReset || total > 0;
       hide('filtersBar', !showTools);
       sidebar.hidden = !showTools || !hasFacets;
       filterButton.hidden = sidebar.hidden;
-      sortMenu.hidden = filtered.length < 2;
+      sortMenu.hidden = total < 2;
 
-      hide('gridToggleBtn', !filtered.length);
-      state.page = Math.min(state.page, Math.max(1, Math.ceil(filtered.length / pageSize)));
-      const end = Math.min(state.page * pageSize, filtered.length);
-      renderResultTitle(filtered.length);
-      updateMobileCount(filtered.length, animate);
-      status.textContent = filtered.length ? 'ნაჩვენებია ' + displayNumber.format(end) + ' / ' + displayNumber.format(filtered.length) : 'პროდუქტები ვერ მოიძებნა';
-      if (!filtered.length) {
+      hide('gridToggleBtn', !total);
+      state.page = Math.min(state.page, Math.max(1, Math.ceil(total / pageSize)));
+      const end = Math.min(state.page * pageSize, total);
+      const firstPage = remote ? Math.min(...listingPages.keys()) : 1;
+      renderResultTitle(total);
+      updateMobileCount(total, animate);
+      const range = firstPage > 1 ? displayNumber.format((firstPage - 1) * pageSize + 1) + '–' : '';
+      status.textContent = total ? 'ნაჩვენებია ' + range + displayNumber.format(end) + ' / ' + displayNumber.format(total) : 'პროდუქტები ვერ მოიძებნა';
+      if (!total) {
         const focused = grid.contains(document.activeElement);
         const animateEmpty = animate && !reducedMotion.matches &&
           (returningFromDiscovery || !grid.firstElementChild?.classList.contains('listing-empty'));
@@ -656,20 +676,21 @@
         if (animateEmpty) grid.firstElementChild.classList.add('listing-result-enter');
         if (focused) action.focus();
       } else {
-        const entering = updateCards(filtered.slice(0, end));
+        const entering = updateCards(remote ? filtered : filtered.slice(0, end));
         if (animate && !modalOpen()) {
           animateCards(before, returningFromDiscovery ? [...grid.children] : entering);
         }
         if (append) grid.children[previousEnd]?.querySelector('.product-name')?.focus();
       }
-      previousEnd = end;
-      hide('loadMoreContainer', filtered.length <= pageSize);
-      hide('loadMoreBtn', end >= filtered.length);
-      if (filtered.length > pageSize && end < filtered.length) {
-        text('loadMoreBtn', 'მეტის ნახვა (' + displayNumber.format(Math.min(pageSize, filtered.length - end)) + ')');
+      previousEnd = remote ? filtered.length : end;
+      hide('loadMoreContainer', total <= pageSize);
+      hide('loadPreviousBtn', firstPage <= 1);
+      hide('loadMoreBtn', end >= total);
+      if (total > pageSize && end < total) {
+        text('loadMoreBtn', 'მეტის ნახვა (' + displayNumber.format(Math.min(pageSize, total - end)) + ')');
       }
       text('paginationCounterText', status.textContent);
-      byId('paginationProgressBar').max = Math.max(1, filtered.length);
+      byId('paginationProgressBar').max = Math.max(1, total);
       byId('paginationProgressBar').value = end;
     }
 
@@ -699,7 +720,8 @@
 
     function recordContext() {
       if (!window.enkaPersonalization?.allowed()) return;
-      if (state.query) selectProducts(products, state).slice(0, 3).forEach(product => window.enkaPersonalization.record('search', String(product.id)));
+      if (state.query) (indexedCategory ? products : selectProducts(products, state)).slice(0, 3)
+        .forEach(product => window.enkaPersonalization.record('search', String(product.id)));
       else if (state.sub !== 'all') window.enkaPersonalization.record('category', 'sub:' + state.sub);
       else if (state.category !== 'all') window.enkaPersonalization.record('category', 'category:' + state.category);
     }
@@ -720,9 +742,14 @@
       const topicChanged = ['query', 'category', 'sub'].some(key => state[key] !== next[key]);
       if (!append && !topicChanged && !modalOpen()) moveToResults();
       state = next;
+      if (indexedCategory) {
+        saveURL(historyMethod);
+        loadCategory({ append, writePrices: topicChanged || Object.hasOwn(patch, 'min') || Object.hasOwn(patch, 'max') });
+        return;
+      }
       render({ append, animate: true, writePrices: topicChanged || Object.hasOwn(patch, 'min') || Object.hasOwn(patch, 'max') });
       saveURL(historyMethod);
-      if (!loaded && (!search || state.query)) load();
+      if ((!loaded || indexedSearch && loadedQuery !== state.query) && (!search || state.query)) load();
       else if (topicChanged && (!search || state.query)) recordContext();
     }
 
@@ -760,7 +787,65 @@
       commit(range, false, historyMethod);
     }
 
+    function showListFailure(retry) {
+      grid.setAttribute('aria-busy', 'false');
+      if (search && !state.query) return;
+      count.textContent = '';
+      count.hidden = true;
+      status.textContent = 'კატალოგი ვერ ჩაიტვირთა. სცადეთ ხელახლა.';
+      const retryHadFocus = grid.contains(document.activeElement);
+      const button = emptyState('კატალოგი ვერ ჩაიტვირთა', 'შეამოწმეთ ინტერნეტკავშირი და სცადეთ ხელახლა.', 'ხელახლა ცდა', retry, 'package');
+      if (!reducedMotion.matches) grid.firstElementChild.classList.add('listing-result-enter');
+      if (retryHadFocus) button.focus();
+    }
+
+    async function loadCategory({ append = false, writePrices = true } = {}) {
+      listingRequest?.abort();
+      const request = new AbortController();
+      listingRequest = request;
+      grid.setAttribute('aria-busy', 'true');
+      byId('loadMoreBtn').disabled = true;
+      status.textContent = 'პროდუქტები იტვირთება…';
+      const scope = JSON.stringify({ ...state, page: 0, pageSize });
+      const canAppend = append && scope === listingScope;
+      try {
+        const data = await window.fetchReleaseListing(state, pageSize, request.signal);
+        if (request.signal.aborted) return;
+        const sameSnapshot = scope === listingScope && listingResponse?.release === data.release && listingResponse?.priceWindow === data.priceWindow;
+        const continuous = canAppend && sameSnapshot && listingPages.has(data.page - 1);
+        if (!continuous && !(sameSnapshot && listingPages.has(data.page))) listingPages.clear();
+        listingPages.set(data.page, data.products);
+        listingScope = scope;
+        listingResponse = data;
+        state.page = data.page;
+        const visible = [...listingPages].filter(([page]) => page <= data.page).sort(([a], [b]) => a - b);
+        setProducts(visible.flatMap(([, page]) => page));
+        brands = new Map(data.facets.brands.map(item => [item.key, item.label]));
+        loaded = true;
+        const retryHadFocus = grid.querySelector('.listing-empty')?.contains(document.activeElement);
+        render({ append: continuous, animate: true, writePrices });
+        if (!continuous) recordContext();
+        saveURL('replaceState');
+        if (retryHadFocus) grid.querySelector('.product-name, .listing-empty .listing-button')?.focus();
+      } catch {
+        if (request.signal.aborted) return;
+        if (canAppend && listingResponse) {
+          state.page = listingResponse.page;
+          saveURL('replaceState');
+          grid.setAttribute('aria-busy', 'false');
+          status.textContent = 'კატალოგი ვერ ჩაიტვირთა. სცადეთ ხელახლა.';
+        } else showListFailure(() => loadCategory());
+      } finally {
+        if (listingRequest === request) {
+          listingRequest = null;
+          byId('loadMoreBtn').disabled = false;
+        }
+      }
+    }
+
+    let loadedQuery;
     async function load() {
+      if (indexedCategory) return loadCategory();
       if (pending) return;
       pending = true;
       status.textContent = 'პროდუქტები იტვირთება…';
@@ -768,25 +853,23 @@
       const retry = grid.querySelector('.listing-empty button');
       if (retry) { retry.setAttribute('aria-disabled', 'true'); retry.textContent = 'იტვირთება…'; }
       try {
-        const data = await window.fetchCatalogCached();
+        const requestedQuery = state.query;
+        const data = indexedSearch ? await window.fetchReleaseSearch(requestedQuery) : await window.fetchCatalogCached();
+        if (indexedSearch && requestedQuery !== state.query) {
+          setTimeout(load, 0);
+          return;
+        }
         state = resolveState(state, data?.store || window.ENKA_STORE);
         setProducts(Array.isArray(data) ? data : data?.products);
         loaded = true;
+        loadedQuery = requestedQuery;
         const retryHadFocus = grid.contains(document.activeElement);
         render({ animate: true });
         recordContext();
         saveURL('replaceState');
         if (retryHadFocus) grid.querySelector('.product-name, .listing-empty .listing-button')?.focus();
       } catch {
-        grid.setAttribute('aria-busy', 'false');
-        if (search && !state.query) return;
-        count.textContent = '';
-        count.hidden = true;
-        status.textContent = 'კატალოგი ვერ ჩაიტვირთა. სცადეთ ხელახლა.';
-        const retryHadFocus = grid.contains(document.activeElement);
-        const button = emptyState('კატალოგი ვერ ჩაიტვირთა', 'შეამოწმეთ ინტერნეტკავშირი და სცადეთ ხელახლა.', 'ხელახლა ცდა', load, 'package');
-        if (!reducedMotion.matches) grid.firstElementChild.classList.add('listing-result-enter');
-        if (retryHadFocus) button.focus();
+        showListFailure(load);
       } finally {
         pending = false;
       }
@@ -852,6 +935,10 @@
     document.addEventListener('focusin', event => { if (!sortMenu.contains(event.target)) sortMenu.open = false; });
     byId('resetFilters').addEventListener('click', resetFilters);
     byId('loadMoreBtn').addEventListener('click', () => commit({ page: state.page + 1 }, true));
+    byId('loadPreviousBtn')?.addEventListener('click', () => {
+      const first = Math.min(...listingPages.keys());
+      if (first > 1) commit({ page: first - 1 });
+    });
 
     pills.addEventListener('click', event => {
       const link = event.target.closest('a[data-listing-field]');
@@ -893,6 +980,7 @@
       if (pageSize === next) return;
       pageSize = next;
       if (loaded) {
+        if (indexedCategory) { loadCategory({ writePrices: false }); return; }
         render({ writePrices: false });
         saveURL('replaceState');
       }
@@ -940,21 +1028,26 @@
       clearTimeout(priceTimer);
       state = readState(window.location.search, mode);
       if (searchInput) searchInput.value = state.query;
+      if (indexedCategory) { loadCategory(); return; }
       render({ animate: true });
-      if (!loaded && (!search || state.query)) load();
+      if ((!loaded || indexedSearch && loadedQuery !== state.query) && (!search || state.query)) load();
     });
     window.addEventListener('enka:prices-change', event => {
+      if (indexedCategory) { loadCategory({ writePrices: false }); return; }
+      if (indexedSearch && state.query) { load(); return; }
       setProducts(event.detail.products);
       if (loaded) { render({ writePrices: false }); saveURL('replaceState'); }
     });
     window.addEventListener('enka:store-change', () => {
       state = resolveState(state);
       previousContext = undefined;
+      if (indexedCategory && loaded) { loadCategory(); return; }
       if (loaded) { render(); saveURL('replaceState'); }
     });
 
     render();
     window.enkaI18n?.ready?.then(updateHeading);
+    if (indexedCategory) window.addEventListener('pageshow', event => { if (event.persisted) loadCategory(); });
     if (!search || state.query) load();
   }
   window.CatalogListing = { readState, routeURL, priceRange, prepareProducts, selectProducts, mount };

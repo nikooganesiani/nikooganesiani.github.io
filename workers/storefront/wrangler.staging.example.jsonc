@@ -1,0 +1,12 @@
+{
+  "name": "enka-storefront-release-staging",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": false,
+  "r2_buckets": [
+    {
+      "binding": "STOREFRONT_RELEASES",
+      "bucket_name": "enka-storefront-releases-staging"
+    }
+  ]
+}

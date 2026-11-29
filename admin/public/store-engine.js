@@ -43,6 +43,13 @@
     { id: 'home-recommendations', type: 'recommendations', enabled: true }
   ];
   const homeLayout = store => store?.home ?? defaultHome();
+  function detachHomeSource(store, type, id) {
+    for (const block of store.home || []) {
+      if (block.type !== type || block.sourceId !== id) continue;
+      block.enabled = false;
+      block.sourceId = '';
+    }
+  }
   function homeProducts(block, products, store, locale = 'ka') {
     const category = store?.categories?.find(item => item.id === block.sourceId);
     let list = [];
@@ -190,6 +197,20 @@
       products: [...rule.productIds.map(id=>products.find(p=>p.id===id)), ...products.filter(p=>!rule.productIds.includes(p.id))].filter(p => rowAvailable(p) && matches(p, rule)).slice(0, rule.limit || 8)
     })).filter(row => row.products.length);
   }
+  function productCategoryErrors(products, categories, categoryIds = new Set(categories.map(item => item.id)),
+    subcategoryIds = new Set(categories.flatMap(item => item.subs.map(sub => sub.id)))) {
+    const errors = [];
+    for (const product of products) {
+      if (product.categories?.some(id => !categoryIds.has(id)) || product.subcategories?.some(id => !subcategoryIds.has(id))) {
+        errors.push(`Товар ${product.id}: выбрана несуществующая категория или подкатегория.`);
+      }
+      if (product.subcategories?.some(id => !categories.some(category => plain(category) && product.categories?.includes(category.id)
+        && Array.isArray(category.subs) && category.subs.some(sub => sub?.id === id)))) {
+        errors.push(`Товар ${product.id}: подкатегория не принадлежит выбранным категориям.`);
+      }
+    }
+    return errors;
+  }
   function validate(store, products) {
     if (!plain(store)) return ['Неверная структура настроек магазина.'];
     const errors = [];
@@ -221,10 +242,7 @@
         }
       }
     }
-    for (const p of products) {
-      if (p.categories?.some(id => !cats.has(id)) || p.subcategories?.some(id => !subs.has(id))) errors.push(`Товар ${p.id}: выбрана несуществующая категория или подкатегория.`);
-      if (p.subcategories?.some(id => !Array.isArray(store.categories) || !store.categories.some(c => plain(c) && p.categories?.includes(c.id) && Array.isArray(c.subs) && c.subs.some(s => s?.id === id)))) errors.push(`Товар ${p.id}: подкатегория не принадлежит выбранным категориям.`);
-    }
+    errors.push(...productCategoryErrors(products, Array.isArray(store.categories) ? store.categories : [], cats, subs));
     const ids = new Set();
     for (const rule of list(store.campaigns, 100, 'Акции')) {
       if (!plain(rule) || !idOK(rule.id) || ids.has(rule.id) || !titleOK(rule.title)) { errors.push('Акции: проверьте ID и заголовки.'); continue; }
@@ -240,7 +258,14 @@
       if (!['categoryIds','subcategoryIds','productIds'].some(key=>Array.isArray(rule[key]) && rule[key].length)) errors.push('Акции: выберите хотя бы один раздел или товар.');
     }
     const heroIds = new Set();
-    for (const hero of list(store.heroes, 20, 'Баннеры')) {
+    errors.push(...bannerErrors(store.heroes, heroIds));
+    errors.push(...validateHome(store, productIds, cats, ids, heroIds), ...storeTextErrors(store));
+    return [...new Set(errors)];
+  }
+  function bannerErrors(heroes, heroIds = new Set()) {
+    if (!Array.isArray(heroes) || heroes.length > 20) return ['Баннеры: неверный список или превышен лимит 20.'];
+    const errors = [];
+    for (const hero of heroes) {
       if (!plain(hero) || !idOK(hero.id) || heroIds.has(hero.id) || !titleOK(hero.title) || typeof hero.enabled !== 'boolean') { errors.push('Баннеры: проверьте название и уникальность ID.'); continue; }
       if ((hero.type !== undefined && hero.type !== 'image') || ['productId','buttonLabel','buttonColor','textColor'].some(key=>Object.hasOwn(hero,key))) errors.push('Баннеры: доступны только изображения со ссылкой.');
       if (!safeImage(hero.image) || !safeLink(hero.link)) errors.push('Баннеры: добавьте изображение и корректную ссылку.');
@@ -251,9 +276,12 @@
         if (width !== undefined && (!images?.originalName(hero[key]) || !images.validWidth(width))) errors.push('Баннеры: проверьте данные миниатюр.');
       }
       errors.push(...appearanceErrors(hero));
-      heroIds.add(hero?.id);
+      heroIds.add(hero.id);
     }
-    errors.push(...validateHome(store, productIds, cats, ids, heroIds));
+    return [...new Set(errors)];
+  }
+  function storeTextErrors(store) {
+    const errors = [];
     if (!plain(store.strings) || Object.keys(store.strings).length > 3000) errors.push('Неверный словарь текстов сайта.');
     else for (const [source, values] of Object.entries(store.strings)) if (!source.trim() || source.length > 30000 || !plain(values) || Object.entries(values).some(([locale, value]) => !['ka', 'ru', 'en'].includes(locale) || typeof value !== 'string' || value.length > 30000)) errors.push('Тексты сайта: проверьте языки и длину текста.');
     if (!plain(store.company)) errors.push('Не найдены контакты магазина.');
@@ -272,5 +300,5 @@
     return { ...store, strings };
   }
 
-  globalThis.EnkaStoreEngine = { text, active, matches, campaignPrice, applyProducts, structure, rows, validate, safeLink, safeImage, categoryAppearance, campaignAppearance, subcategoryProducts, subcategoryImage, migrateBanners, banners, bannerOffers, priorityBanner, renameSection, resolveSection, homeTypes, homeSingletons, homeLimit, defaultHome, homeLayout, homeProducts, storefrontSettings };
+  globalThis.EnkaStoreEngine = { text, active, matches, campaignPrice, applyProducts, structure, rows, validate, productCategoryErrors, storeTextErrors, bannerErrors, safeLink, safeImage, categoryAppearance, campaignAppearance, subcategoryProducts, subcategoryImage, migrateBanners, banners, bannerOffers, priorityBanner, renameSection, resolveSection, homeTypes, homeSingletons, homeLimit, defaultHome, homeLayout, homeProducts, detachHomeSource, storefrontSettings };
 })();

@@ -2,6 +2,12 @@ import { DurableObject } from 'cloudflare:workers';
 import { authenticate } from './server/auth.mjs';
 import { CatalogService, handleApi, json, ApiError } from './server/service.mjs';
 import { CatalogStore } from './server/store.mjs';
+import { legacyHistoryExport } from './server/legacy-history-export.mjs';
+import { handleStudioApi } from './server/studio-api.mjs';
+import { PostgresStudioService } from './server/postgres-studio-service.mjs';
+import { publicationDispatcher } from './server/dispatch-publication.mjs';
+import { studioBridgeCall } from './server/studio-bridge.mjs';
+import { StudioRepository } from './server/studio-repository.mjs';
 import { readWebP, responsivePhotoRoutes, saveResponsivePhoto } from './server/media.mjs';
 import { blogLocales } from './public/blog-model.js';
 
@@ -34,13 +40,17 @@ export class CatalogWriter extends DurableObject {
   async handle(request) {
     try {
       if (this.env.APP_ENV === 'staging' && (!this.env.STAGING_MARKER || await this.env.CATALOG_KV.get('enka-admin:staging-marker') !== this.env.STAGING_MARKER)) return json({ error: 'Привязка тестового хранилища не подтверждена. Проверьте подготовку staging; рабочий каталог не изменялся.' }, 503);
+      const url = new URL(request.url);
+      if (url.pathname === '/api/legacy-history' && request.method === 'GET' && this.env.STUDIO_LEGACY_EXPORT === 'true') {
+        return legacyHistoryExport(this.store, url.searchParams);
+      }
       if (!this.store.getState()) {
         const catalog = await this.env.CATALOG_KV.get('catalog', { type: 'json' });
         if (!catalog) return json({ error: 'Тестовый KV пуст. Сначала импортируйте каталог по инструкции подключения.' }, 409);
         await this.service.initialize(catalog);
       }
-      if (new URL(request.url).pathname === '/api/publish' && this.env.APP_ENV === 'production' && this.env.ALLOW_PRODUCTION_PUBLISH !== 'true') return json({ error: 'Публикация в рабочий каталог ещё не включена. Завершите проверку перехода.' }, 403);
-      if (new URL(request.url).pathname === '/api/publish' && this.env.APP_ENV === 'production') {
+      if (url.pathname === '/api/publish' && this.env.APP_ENV === 'production' && this.env.ALLOW_PRODUCTION_PUBLISH !== 'true') return json({ error: 'Публикация в рабочий каталог ещё не включена. Завершите проверку перехода.' }, 403);
+      if (url.pathname === '/api/publish' && this.env.APP_ENV === 'production') {
         const { catalog, blog } = this.service.view().document;
         const localImage = image => new URL(image || '/', 'https://local.invalid').pathname.startsWith('/media/');
         if (catalog.products.some(product => product.images.some(localImage))) return json({ error: 'В каталоге есть тестовые ссылки /media/. Перед рабочей публикацией загрузите эти фотографии в рабочий R2 с публичным адресом.' }, 422);
@@ -64,6 +74,7 @@ export default {
     if (!['staging', 'production'].includes(env.APP_ENV)) return secure(json({ error: 'Не задано корректное окружение панели.' }, 503));
     const url = new URL(request.url);
     if (!['GET', 'HEAD'].includes(request.method) && request.headers.get('Origin') !== url.origin) return secure(json({ error: 'Запрос должен быть отправлен из этой панели.' }, 403));
+    if (url.pathname.startsWith('/api/studio/')) return secure(await handleStudioApi(request, env, auth.identity));
     const imageProfile = responsivePhotoRoutes.get(url.pathname);
     if ((url.pathname === '/api/upload' || imageProfile) && request.method === 'POST') {
       try {
@@ -96,6 +107,27 @@ export default {
       return secure(object ? new Response(object.body, { headers: { 'Content-Type': 'image/webp' } }) : new Response('Not found', { status: 404 }));
     }
     if (url.pathname.startsWith('/api/')) {
+      if (env.STUDIO_STORAGE === 'postgres') {
+        try {
+          const repository = new StudioRepository(studioBridgeCall({
+            endpoint: env.STUDIO_BRIDGE_URL, secret: env.STUDIO_BRIDGE_SECRET
+          }));
+          const service = new PostgresStudioService(repository, env.STOREFRONT_RELEASES, {
+            environment: env.APP_ENV, templateVersion: env.STOREFRONT_TEMPLATE_VERSION, pagedCatalog: env.STUDIO_PAGED_CATALOG === 'true',
+            allowPublish: env.APP_ENV !== 'production' || env.ALLOW_PRODUCTION_PUBLISH === 'true',
+            dispatch: publicationDispatcher({
+              repository: env.STOREFRONT_GITHUB_REPOSITORY, reference: env.STOREFRONT_GITHUB_REF,
+              token: env.STOREFRONT_GITHUB_DISPATCH_TOKEN, environment: env.APP_ENV
+            })
+          });
+          return secure(await handleApi(request, service, auth.identity, {
+            storage: 'postgres', pagedCatalog: env.STUDIO_PAGED_CATALOG === 'true', publicImagesBase: env.PUBLIC_IMAGES_BASE || '',
+            storefrontBase: env.STOREFRONT_BASE || 'https://enkaelectronics.com.ge'
+          }));
+        } catch (error) {
+          return secure(json({ error: error instanceof ApiError ? error.message : 'Хранилище Studio временно недоступно.' }, error.status || 503));
+        }
+      }
       const forwarded = new Request(request);
       forwarded.headers.delete('X-Enka-Editor');
       forwarded.headers.set('X-Enka-Editor', auth.identity);

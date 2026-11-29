@@ -112,10 +112,14 @@
     <script>
     window.CATALOG_STRUCTURE = {{ store_catalog | jsonify | replace: '<', '\u003c' }};
     window.ENKA_STORE = {{ site.data.studio.storefrontSettings[page_locale] | default: site.data.studio.store | jsonify | replace: '<', '\u003c' }};
+    {% if site.data.studio.releaseApi %}window.ENKA_RELEASE_CATALOG = true;{% endif %}
+    {% if site.data.studio.releaseSearch %}window.ENKA_RELEASE_SEARCH = true;{% endif %}
     {% if page.is_home %}window.ENKA_BANNER_SRCSETS = {{ site.data.studio.bannerSrcsets | jsonify | replace: '<', '\u003c' }};{% endif %}
     window.ENKA_COMPANY = {{ site.data.studio.company | default: site.data.info.company | jsonify | replace: '<', '\u003c' }};
+    {% unless site.studio_shared_browser_data %}
     window.ENKA_CATALOG_LABELS_BY_LOCALE = {{ site.data.storefront_products | jsonify | replace: '<', '\u003c' }};
     window.ENKA_CATALOG_LABELS = window.ENKA_CATALOG_LABELS_BY_LOCALE?.[{{ page_locale | jsonify }}];
+    {% endunless %}
     {% if page_locale != 'ka' %}window.ENKA_CATALOG_EDITORIAL = {{ site.data.catalog_editorial | jsonify | replace: '<', '\u003c' }};{% endif %}
     </script>
 

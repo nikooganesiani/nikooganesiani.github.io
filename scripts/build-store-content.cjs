@@ -1,7 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { buildLocalImageSrcset } = require('./build-image-variants.cjs');
-async function buildStoreContent(data, root = process.cwd()) {
+async function buildStoreContent(data, root = process.cwd(), now = Date.now()) {
   if (fs.existsSync(path.join(root, '_data/icons.json'))) require('./build-icons.cjs').buildIcons(root);
   await import('../admin/public/store-engine.js');
   await import('../admin/public/store-visuals.js');
@@ -16,7 +16,7 @@ async function buildStoreContent(data, root = process.cwd()) {
   }
   if (fs.existsSync(directory)) {
     const fallback = JSON.parse(fs.readFileSync(path.join(__dirname, '../admin/public/store-icons.json'), 'utf8'));
-    const priced=store?engine.applyProducts(data.products,store):[];
+    const priced=store?engine.applyProducts(data.products,store,now):[];
     const catalog=store?engine.structure(store,'ka',fallback):{};
     const navigationCatalog=store?catalog:fallback;
     require('./build-category-pages.cjs').buildCategoryPages(store?.categories || Object.entries(fallback).map(([id, category]) => ({ id, subs: category.subs })), root);
@@ -73,13 +73,17 @@ async function buildStoreContent(data, root = process.cwd()) {
     const bannerSizes = { single: visuals.bannerSizes(), carousel: visuals.bannerSizes(true) };
     const storefrontSettings = store && Object.fromEntries(['ka', 'ru', 'en'].map(locale => [locale, engine.storefrontSettings(store, locale)]));
     const content = store ? { store, storefrontSettings, catalog, homeBlocks, company:store.company, categoryTiles:store.categories.filter(c=>c.visible!==false).map(c=>visuals.category(c,'ka',catalog[c.id].icon,true)),
-      campaignRows:engine.rows(priced,store,Date.now(),true).map(rowData), bannerSrcsets, bannerSizes, bannerPreloads } : { bannerSrcsets, bannerSizes };
-    fs.writeFileSync(path.join(directory, 'studio.json'), JSON.stringify(content));
+      campaignRows:engine.rows(priced,store,now,true).map(rowData), bannerSrcsets, bannerSizes, bannerPreloads } : { bannerSrcsets, bannerSizes };
+    const releaseApi = data?._enkaPublication?.source === 'studio-postgres';
+    const releaseSearch = releaseApi && data._enkaPublication.search === true;
+    fs.writeFileSync(path.join(directory, 'studio.json'), JSON.stringify({
+      ...content, ...(releaseApi ? { releaseApi, releaseSearch } : {})
+    }));
   }
   const assets = path.join(root, 'assets/js/global');
   if (fs.existsSync(assets)) {
     for(const name of ['store-engine.js','store-visuals.js','card-images.js'])fs.copyFileSync(path.join(__dirname,'../admin/public',name),path.join(assets,name));
   }
-  return store ? engine.applyProducts(data.products, store) : (Array.isArray(data) ? data : data.products);
+  return store ? engine.applyProducts(data.products, store, now) : (Array.isArray(data) ? data : data.products);
 }
 module.exports = { buildStoreContent };

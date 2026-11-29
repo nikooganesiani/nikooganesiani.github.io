@@ -1,0 +1,74 @@
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, readFile, stat } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { gunzipSync } from 'node:zlib';
+import { renderStorefrontRelease } from '../server/render-storefront-release.mjs';
+import { categoryBrowseGroups } from '../server/category-browse-plan.mjs';
+import { categoryBrowseRoute, categoryBrowseSize } from '../../workers/storefront/category-browse.mjs';
+
+const [backupFile, scratch, countArgument = '30000', mode] = process.argv.slice(2);
+if (!backupFile || !scratch || (mode && mode !== '--full')) {
+  throw new Error('Usage: node admin/scripts/rehearse-storefront-scale.mjs <Studio backup> <scratch directory> [synthetic product total] [--full]');
+}
+const backup = JSON.parse((await readFile(backupFile, 'utf8')).replace(/^\uFEFF/, ''));
+const document = backup.document ?? backup;
+const count = Number(countArgument);
+const originals = [...document.catalog.products];
+if (!Number.isSafeInteger(count) || count < originals.length || !originals.length) throw new Error('Invalid synthetic product total');
+for (let index = originals.length; index < count; index++) {
+  const original = originals[index % originals.length];
+  const id = 'scale-fixture-' + index;
+  document.catalog.products.push({ ...original, id, sku: 'SCALE-' + index });
+  for (const language of Object.values(document.translations)) {
+    if (language.products?.[original.id]) language.products[id] = language.products[original.id];
+  }
+}
+
+const output = resolve(scratch);
+await mkdir(output, { recursive: true });
+const destination = await mkdtemp(join(output, 'render-'));
+const full = mode === '--full';
+const rootIds = categoryBrowseGroups(document.catalog.products).get('/category/');
+const lastBrowsePage = Math.max(1, Math.ceil(rootIds.length / categoryBrowseSize));
+const categoryRoutes = ['', '/ru', '/en'].flatMap(prefix => [
+  prefix + '/category/', categoryBrowseRoute(prefix + '/category/', lastBrowsePage)
+].filter(Boolean));
+const routes = full ? null : [
+  ...originals.flatMap(product => ['', '/ru', '/en'].map(prefix => prefix + '/product/' + product.id + '/')),
+  ...categoryRoutes,
+  '/sitemap.xml'
+];
+const started = performance.now();
+const artifacts = await renderStorefrontRelease({
+  document, root: fileURLToPath(new URL('../../', import.meta.url)), destination, routes,
+  revision: 1, id: 'scale-rehearsal', includePublicData: full, compressedHtml: true
+});
+const elapsedMs = Math.round(performance.now() - started);
+const productPages = Object.entries(artifacts).filter(([route]) => /^\/(?:ru\/|en\/)?product\//.test(route));
+assert.equal(productPages.filter(([route]) => route.startsWith('/product/')).length, full ? count : originals.length);
+const sitemapParts = Object.keys(artifacts).filter(route => /^\/sitemap-\d+\.xml$/.test(route));
+const browsePages = [];
+for (const route of categoryRoutes) {
+  const artifact = artifacts[route];
+  assert.ok(artifact?.bodyPath, 'Missing prepared category ' + route);
+  const html = gunzipSync(await readFile(artifact.bodyPath)).toString();
+  const tail = route.includes('/_browse/');
+  const visible = tail ? html : [...html.matchAll(/<noscript>([\s\S]*?)<\/noscript>/g)]
+    .find(match => /\bdata-product-id=/.test(match[1]))?.[1] || '';
+  const ids = [...visible.matchAll(/\bdata-product-id="([^"]+)"/g)].map(match => match[1]);
+  const start = tail ? (lastBrowsePage - 1) * categoryBrowseSize : 0;
+  assert.deepEqual(ids, rootIds.slice(start, start + categoryBrowseSize), route);
+  browsePages.push({ route, cards: ids.length, bytes: (await stat(artifact.bodyPath)).size });
+}
+let largestProductHtmlBytes = 0;
+let preparedBytes = 0;
+for (const [route, artifact] of Object.entries(artifacts)) {
+  const size = artifact.bodyPath ? (await stat(artifact.bodyPath)).size : Buffer.byteLength(artifact.body);
+  if (/^\/(?:ru\/|en\/)?product\//.test(route)) largestProductHtmlBytes = Math.max(largestProductHtmlBytes, size);
+  preparedBytes += size;
+}
+console.log(JSON.stringify({
+  products: count, full, renderedProductPages: productPages.length, sitemapParts: sitemapParts.length,
+  artifacts: Object.keys(artifacts).length, preparedBytes, largestProductHtmlBytes, elapsedMs, browsePages
+}, null, 2));

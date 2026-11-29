@@ -168,12 +168,6 @@ export function createStoreEditor({ state, escape: e, markDirty, toast, confirmM
     root.querySelectorAll('details[data-category-id]').forEach(el=>el.open=open.has(el.dataset.categoryId));
     refreshVisuals();
   }
-  function clearBlockSource(type, id) {
-    for (const block of store().home || []) if (block.type === type && block.sourceId === id) {
-      block.enabled = false;
-      block.sourceId = '';
-    }
-  }
   function refreshPreview() { const rule=store().campaigns.find(c=>c.id===selected); const target=root.querySelector('#campaign-preview'); if(rule&&target){target.innerHTML=campaignPreview(rule);refreshVisuals();} }
   function refreshChoices(index, focused) {
     const box=root.querySelector('#campaign-product-choices');
@@ -295,7 +289,7 @@ export function createStoreEditor({ state, escape: e, markDirty, toast, confirmM
       const c=s.categories[i];const sub=action==='delete-sub'?c.subs[Number(b.dataset.sub)]:null;const ids=sub?[sub.id]:[c.id,...c.subs.map(s=>s.id)];
       if(state.document.catalog.products.some(p=>[...p.categories,...p.subcategories].some(id=>ids.includes(id))) || s.campaigns.some(c=>[...c.categoryIds,...c.subcategoryIds].some(id=>ids.includes(id)))) {toast(t('Раздел используется товарами или акциями. Перенесите их в другой раздел либо скройте этот раздел.'),true);return;}
       if(!await confirmMessage(t('Удалить раздел?'),title(sub || c)+t(' будет удалён из черновика.'),t('Удалить')))return;
-      if(sub)c.subs.splice(Number(b.dataset.sub),1);else { s.categories.splice(i,1); clearBlockSource('category', c.id); }
+      if(sub)c.subs.splice(Number(b.dataset.sub),1);else { s.categories.splice(i,1); engine.detachHomeSource(s, 'category', c.id); }
       for (const article of state.document.blog || []) {
         if (!sub) article.placements.categoryIds = article.placements.categoryIds.filter(id => id !== c.id);
         const removed = sub ? [sub.id] : c.subs.map(item => item.id);
@@ -309,7 +303,7 @@ export function createStoreEditor({ state, escape: e, markDirty, toast, confirmM
       if(!await confirmMessage(t('Удалить из черновика?'),t('Изменение появится на сайте после публикации.'),t('Удалить')))return;
       const campaign = action === 'delete-campaign';
       const [removed] = s[campaign ? 'campaigns' : 'heroes'].splice(i, 1);
-      clearBlockSource(campaign ? 'campaign' : 'banner', removed.id);
+      engine.detachHomeSource(s, campaign ? 'campaign' : 'banner', removed.id);
     }
     markDirty(); renderApp();
     if(action==='add-category'||action==='add-sub'){const details=root.querySelectorAll('details');details[action==='add-category'?details.length-1:i]?.setAttribute('open','');}

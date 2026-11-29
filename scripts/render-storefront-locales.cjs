@@ -2,6 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { parse } = require('parse5');
 const createTranslator = require('../assets/js/global/i18n.js');
+const { readHtml, writeHtml } = require('./storefront-html.cjs');
 
 const languages = ['ka', 'ru', 'en'];
 const localizedAttributes = new Set(['placeholder', 'aria-label', 'aria-roledescription', 'title', 'alt', 'data-count-label', 'data-name', 'data-title', 'content']);
@@ -16,15 +17,17 @@ function* descendants(node) {
   for (const child of node.childNodes || []) yield* descendants(child);
 }
 
-function* pages(directory) {
+function* pages(directory, suffix) {
   for (const file of fs.readdirSync(directory, { withFileTypes: true })) {
     const target = path.join(directory, file.name);
-    if (file.isDirectory() && file.name !== 'assets') yield* pages(target);
-    else if (file.isFile() && file.name.endsWith('.html')) yield target;
+    if (file.isDirectory() && file.name !== 'assets') yield* pages(target, suffix);
+    else if (file.isFile() && file.name.endsWith(suffix)) yield target;
   }
 }
 
-function renderStorefrontLocales(destination = path.resolve(__dirname, '../_site'), source = path.resolve(__dirname, '..')) {
+function renderStorefrontLocales(destination = path.resolve(__dirname, '../_site'), source = path.resolve(__dirname, '..'), {
+  routeInventory = [], compactProductRoutes = false, compressedHtml = false, shareBrowserData = false
+} = {}) {
   if (fs.existsSync(path.join(destination, 'assets/build-manifest.json'))) return;
   const dictionary = JSON.parse(fs.readFileSync(path.join(source, 'assets/i18n/translations.json'), 'utf8'));
   const studioPath = path.join(source, '_data/studio.json');
@@ -32,9 +35,21 @@ function renderStorefrontLocales(destination = path.resolve(__dirname, '../_site
   const translators = Object.fromEntries(languages.map(locale => [locale, createTranslator(locale, dictionary, store)]));
 
   const routes = new Map();
+  const registered = new Map();
   const groups = new Map();
-  for (const file of pages(destination)) {
-    const html = fs.readFileSync(file, 'utf8');
+  const register = (route, canonical, locale) => {
+    const base = locale === 'ka' ? canonical : canonical.slice(locale.length + 1) || '/';
+    if (!languages.includes(locale)) return base;
+    registered.set(route, { base, locale });
+    if (canonical === route) {
+      if (!groups.has(base)) groups.set(base, {});
+      groups.get(base)[locale] = route;
+    }
+    return base;
+  };
+  for (const { route, canonical, locale } of routeInventory) register(route, canonical, locale);
+  for (const file of pages(destination, compressedHtml ? '.html.gz' : '.html')) {
+    const html = readHtml(file);
     const headEnd = html.indexOf('</head>');
     if (headEnd < 0) continue;
     const nodes = [...descendants(parse(html.slice(0, headEnd + 7)))];
@@ -42,29 +57,43 @@ function renderStorefrontLocales(destination = path.resolve(__dirname, '../_site
     if (!languages.includes(locale)) continue;
     const canonical = nodes.find(node => node.tagName === 'link' && attr(node, 'rel') === 'canonical');
     const url = new URL(attr(canonical, 'href'));
-    const relative = path.relative(destination, file).split(path.sep).join('/');
+    const relative = path.relative(destination, compressedHtml ? file.slice(0, -3) : file).split(path.sep).join('/');
     const route = '/' + relative.replace(/(^|\/)index\.html$/, '$1').replace(/^((?:(?:ru|en)\/)?info\/.+)\.html$/, '$1');
-    const base = locale === 'ka' ? url.pathname : url.pathname.slice(locale.length + 1) || '/';
+    const base = register(route, url.pathname, locale);
     const noindex = nodes.some(node => node.tagName === 'meta' && attr(node, 'name') === 'robots' && /\bnoindex\b/i.test(attr(node, 'content')));
     routes.set(route, { file, url, base, locale, noindex, canonical: url.pathname === route });
-    if (url.pathname === route) {
-      if (!groups.has(base)) groups.set(base, {});
-      groups.get(base)[locale] = route;
-    }
   }
   const linksByLocale = {};
+  const serializedRoutes = {};
+  const serializedProducts = {};
+  const georgianProducts = compactProductRoutes
+    ? [...registered].filter(([route, page]) => page.locale === 'ka' && route.startsWith('/product/')).map(([route]) => route)
+    : [];
   for (const locale of languages.slice(1)) {
-    linksByLocale[locale] = Object.fromEntries([...routes].flatMap(([route, page]) => {
+    linksByLocale[locale] = Object.fromEntries([...registered].flatMap(([route, page]) => {
       const target = groups.get(page.base)?.[locale];
-      if (page.locale !== 'ka' || !target) return [];
+      if (page.locale !== 'ka' || !target || /\/_browse\/\d+\/$/.test(route)) return [];
       return route.startsWith('/info/') ? [[route, target], [route + '.html', target]] : [[route, target]];
     }));
+    const browserLinks = compactProductRoutes
+      ? Object.fromEntries(Object.entries(linksByLocale[locale]).filter(([route]) => !route.startsWith('/product/')))
+      : linksByLocale[locale];
+    serializedRoutes[locale] = JSON.stringify(browserLinks).replace(/</g, '\\u003c');
+    if (compactProductRoutes) {
+      const available = georgianProducts.filter(route => Object.hasOwn(linksByLocale[locale], route));
+      const defaultAvailable = available.length >= georgianProducts.length / 2;
+      const exceptions = defaultAvailable
+        ? georgianProducts.filter(route => !Object.hasOwn(linksByLocale[locale], route))
+        : available;
+      serializedProducts[locale] = JSON.stringify({ defaultAvailable, exceptions }).replace(/</g, '\\u003c');
+    }
   }
-  for (const page of routes.values()) {
+  for (const [route, page] of routes) {
     const { file, url, base, locale, noindex } = page;
-    const html = fs.readFileSync(file, 'utf8');
+    const html = readHtml(file);
     const document = parseHTML(html);
     const alternates = groups.get(base);
+    const browsePage = route.match(/\/_browse\/(\d+)\/$/)?.[1];
     const t = translators[locale].t;
     const edits = [];
     const rewriteAttribute = (node, attribute, value) => {
@@ -92,16 +121,18 @@ function renderStorefrontLocales(destination = path.resolve(__dirname, '../_site
         ).join('');
         edits.push({ startOffset: location.endTag.startOffset, endOffset: location.endTag.startOffset, replacement });
       }
-      if (tag === 'script' && locale !== 'ka' && node.childNodes[0]?.value?.trimStart().startsWith('window.CATALOG_STRUCTURE =')) {
-        const registry = JSON.stringify(linksByLocale[locale]).replace(/</g, '\\u003c');
+      if (!shareBrowserData && tag === 'script' && locale !== 'ka' && node.childNodes[0]?.value?.trimStart().startsWith('window.CATALOG_STRUCTURE =')) {
+        const productRoutes = compactProductRoutes
+          ? 'window.ENKA_NATIVE_PRODUCT_ROUTES = ' + serializedProducts[locale] + ';\n' : '';
         edits.push({ startOffset: location.endTag.startOffset, endOffset: location.endTag.startOffset,
-          replacement: 'window.ENKA_LOCALIZED_ROUTES = ' + registry + ';\n' });
+          replacement: 'window.ENKA_LOCALIZED_ROUTES = ' + serializedRoutes[locale] + ';\n' + productRoutes });
       }
       for (const attribute of node.attrs || []) {
         const { name, value } = attribute;
         if (tag === 'a' && name === 'href' && attr(node, 'data-language') !== undefined) {
           const code = attr(node, 'data-language');
-          rewriteAttribute(node, attribute, alternates?.[code] || value);
+          const destination = alternates?.[code];
+          rewriteAttribute(node, attribute, destination && browsePage ? destination + '?browse=' + browsePage : destination || value);
         } else if (locale !== 'ka' && (name === 'href' && tag === 'a' || name === 'action' && tag === 'form') && !attr(node, 'hreflang')) {
           if (!/^(?:\/[^/]|\/$|https?:)/i.test(value) || !URL.canParse(value, url)) continue;
           const link = new URL(value, url);
@@ -126,10 +157,21 @@ function renderStorefrontLocales(destination = path.resolve(__dirname, '../_site
         last = edit.endOffset;
       }
       parts.push(html.slice(last));
-      fs.writeFileSync(file, parts.join(''));
+      writeHtml(file, parts.join(''));
     }
   }
   console.log('Rendered ' + [...routes.values()].filter(page => page.locale !== 'ka').length + ' RU/EN HTML pages.');
+  if (shareBrowserData) {
+    const labels = fs.readFileSync(path.join(source, '_data/storefront_products.json'), 'utf8').replace(/</g, '\\u003c');
+    return Object.fromEntries(languages.map(locale => [locale, [
+      'window.ENKA_CATALOG_LABELS_BY_LOCALE = ' + labels + ';',
+      'window.ENKA_CATALOG_LABELS = window.ENKA_CATALOG_LABELS_BY_LOCALE[' + JSON.stringify(locale) + '];',
+      ...(locale === 'ka' ? [] : [
+        'window.ENKA_LOCALIZED_ROUTES = ' + serializedRoutes[locale] + ';',
+        'window.ENKA_NATIVE_PRODUCT_ROUTES = ' + serializedProducts[locale] + ';'
+      ])
+    ].join('\n')]));
+  }
 }
 
 module.exports = { renderStorefrontLocales };
