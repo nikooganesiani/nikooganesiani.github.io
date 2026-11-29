@@ -139,13 +139,18 @@ requested.each do |route|
   page.data["studio_related_category"] = category_cards.reject { |card| card["product_id"] == id }.first(12)
 end
 
+canonical_link = Liquid::Template.parse("{{ canonical | absolute_url }}")
 inventory = by_route.map do |route, document|
   data = document.respond_to?(:data) ? document.data : {}
+  canonical = data["canonical_path"] || document.url
+  file = Pathname.new(document.destination(site.dest)).relative_path_from(Pathname.new(site.dest)).to_s
   {
     "route" => route,
-    "canonical" => data["canonical_path"] || document.url,
-    "locale" => data["storefront_locale"] || data["lang"] || "ka",
-    "file" => Pathname.new(document.destination(site.dest)).relative_path_from(Pathname.new(site.dest)).to_s,
+    "canonical" => canonical,
+    "canonicalUrl" => file.end_with?(".html") ? canonical_link.render!({ "canonical" => canonical }, registers: { site: site }) : nil,
+    "locale" => data["storefront_locale"] || data["blog_locale"] || "ka",
+    "noindex" => data["robots"].to_s.match?(/\bnoindex\b/i),
+    "file" => file,
     "selected" => requested_routes.include?(route)
   }
 end

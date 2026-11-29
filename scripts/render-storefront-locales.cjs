@@ -47,21 +47,33 @@ function renderStorefrontLocales(destination = path.resolve(__dirname, '../_site
     }
     return base;
   };
-  for (const { route, canonical, locale } of routeInventory) register(route, canonical, locale);
-  for (const file of pages(destination, compressedHtml ? '.html.gz' : '.html')) {
-    const html = readHtml(file);
-    const headEnd = html.indexOf('</head>');
-    if (headEnd < 0) continue;
-    const nodes = [...descendants(parse(html.slice(0, headEnd + 7)))];
-    const locale = attr(nodes.find(node => node.tagName === 'html'), 'data-enka-locale');
-    if (!languages.includes(locale)) continue;
-    const canonical = nodes.find(node => node.tagName === 'link' && attr(node, 'rel') === 'canonical');
-    const url = new URL(attr(canonical, 'href'));
-    const relative = path.relative(destination, compressedHtml ? file.slice(0, -3) : file).split(path.sep).join('/');
-    const route = '/' + relative.replace(/(^|\/)index\.html$/, '$1').replace(/^((?:(?:ru|en)\/)?info\/.+)\.html$/, '$1');
-    const base = register(route, url.pathname, locale);
-    const noindex = nodes.some(node => node.tagName === 'meta' && attr(node, 'name') === 'robots' && /\bnoindex\b/i.test(attr(node, 'content')));
-    routes.set(route, { file, url, base, locale, noindex, canonical: url.pathname === route });
+  const rendered = routeInventory.filter(page => page.selected && page.file.endsWith('.html'));
+  const useInventory = rendered.length > 0 && rendered.every(page => page.canonicalUrl);
+  for (const page of routeInventory) {
+    const { route, canonical, canonicalUrl, locale, selected, noindex } = page;
+    const url = canonicalUrl ? new URL(canonicalUrl) : null;
+    const base = register(route, url?.pathname ?? canonical, locale);
+    if (useInventory && selected && url && languages.includes(locale)) {
+      const file = path.join(destination, page.file + (compressedHtml ? '.gz' : ''));
+      routes.set(route, { file, url, base, locale, noindex, canonical: url.pathname === route });
+    }
+  }
+  if (!useInventory) {
+    for (const file of pages(destination, compressedHtml ? '.html.gz' : '.html')) {
+      const html = readHtml(file);
+      const headEnd = html.indexOf('</head>');
+      if (headEnd < 0) continue;
+      const nodes = [...descendants(parse(html.slice(0, headEnd + 7)))];
+      const locale = attr(nodes.find(node => node.tagName === 'html'), 'data-enka-locale');
+      if (!languages.includes(locale)) continue;
+      const canonical = nodes.find(node => node.tagName === 'link' && attr(node, 'rel') === 'canonical');
+      const url = new URL(attr(canonical, 'href'));
+      const relative = path.relative(destination, compressedHtml ? file.slice(0, -3) : file).split(path.sep).join('/');
+      const route = '/' + relative.replace(/(^|\/)index\.html$/, '$1').replace(/^((?:(?:ru|en)\/)?info\/.+)\.html$/, '$1');
+      const base = register(route, url.pathname, locale);
+      const noindex = nodes.some(node => node.tagName === 'meta' && attr(node, 'name') === 'robots' && /\bnoindex\b/i.test(attr(node, 'content')));
+      routes.set(route, { file, url, base, locale, noindex, canonical: url.pathname === route });
+    }
   }
   const linksByLocale = {};
   const serializedRoutes = {};
