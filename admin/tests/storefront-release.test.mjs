@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { gzipSync, gunzipSync } from 'node:zlib';
 import { storefrontRoutePlan } from '../server/storefront-route-plan.mjs';
+import { changedStorefrontShelves } from '../server/product-shelf-plan.mjs';
 import { categoryBrowseSize } from '../../workers/storefront/category-browse.mjs';
 import { publicationDispatcher } from '../server/dispatch-publication.mjs';
 import { publicationRetryDue } from '../public/publication-state.js';
@@ -201,6 +203,16 @@ test('Product edits refresh shelves only where the old or new card is visible', 
   assert.ok(popular.includes('/en/product/kettle/'));
   const reassigned = edit(iron, { ...iron, sku: 'OTHER' }, ['IRON']);
   assert.ok(reassigned.includes('/ru/product/kettle/'), 'Removing a popular SKU refreshes the shelf');
+
+  const next = { ...iron, price: '89' };
+  const document = { catalog: { products: [...products.slice(0, -1), next] } };
+  const changes = [{ before: row(iron), after: row(next) }];
+  const part = storefrontRoutePlan(document, changes, ['IRON'], { sharedProductShelves: true });
+  assert.deepEqual(part.routes.filter(route => route.startsWith('/product/')), ['/product/iron/']);
+  assert.deepEqual([...changedStorefrontShelves(document.catalog.products, changes, ['IRON'])], [
+    '/_shelves/ka/category/laundry', '/_shelves/ka/popular', '/_shelves/ru/category/laundry', '/_shelves/ru/popular',
+    '/_shelves/en/category/laundry', '/_shelves/en/popular'
+  ]);
 });
 
 test('Public category reads are pinned to the active release and never reuse prices across a scheduled window', async () => {
@@ -241,10 +253,83 @@ test('Public category reads are pinned to the active release and never reuse pri
   assert.equal(upstream.length, 3);
 });
 
+test('An inherited product page serves the prepared shelves from its active release and time window', async () => {
+  const objects = new Map();
+  const bucket = {
+    async put(key, value) {
+      const bytes = Buffer.from(value);
+      const etag = `${key}-${objects.size}`;
+      objects.set(key, { bytes, etag });
+      return { etag };
+    },
+    async get(key) {
+      const value = objects.get(key);
+      return value && {
+        etag: value.etag,
+        body: new Response(value.bytes).body,
+        arrayBuffer: () => new Response(value.bytes).arrayBuffer(),
+        json: () => JSON.parse(value.bytes)
+      };
+    }
+  };
+  const itemPath = '/en/product/kettle/';
+  const popularPath = '/_shelves/en/popular';
+  const categoryPath = '/_shelves/en/category/coffee';
+  const parts = ['<!doctype html><title>Kettle</title><main>', '<hr>', '</main>'];
+  const gzipped = (pieces, startsAt = null) => {
+    const segments = pieces.map(piece => gzipSync(piece));
+    return { artifact: { ...variant(Buffer.concat(segments), undefined, startsAt), encoding: 'gzip' },
+      lengths: segments.map(segment => segment.length) };
+  };
+  const { artifact: page, lengths } = gzipped(parts);
+  page.pageSections = { lengths, shelves: [categoryPath, popularPath] };
+  const shelf = (pieces, excluded = {}, at = null) => {
+    const { artifact, lengths } = gzipped(pieces, at);
+    return { ...artifact, shelfBundle: { lengths, excluded } };
+  };
+  const write = (id, parent, routes) => prepareStorefrontRelease(bucket, {
+    id, parent, routes, draftRevision: parent ? 2 : 1, templateVersion: 'compiled-shelves'
+  });
+
+  await assert.rejects(write('incomplete', null, { [itemPath]: [page] }), /missing a prepared shelf/);
+  const baseline = await write('baseline', null, {
+    [itemPath]: [page],
+    [categoryPath]: [shelf(['<article>Kettle</article>', '<article>Coffee scale</article>'], { kettle: 1 })],
+    [popularPath]: [shelf(['<article>Popular 49</article>'])]
+  });
+  const first = await activateStorefrontRelease(bucket, baseline.id, null);
+  const get = (at, headers, method = 'GET', path = itemPath) => serveStorefrontRelease(
+    new Request('https://storefront.example' + path, { method, headers }), bucket, { now: at }
+  );
+  const initialHTML = '<!doctype html><title>Kettle</title><main><article>Coffee scale</article><hr><article>Popular 49</article></main>';
+  const initial = await get(1000);
+  assert.equal(await initial.text(), initialHTML);
+  assert.equal((await get(1000, {}, 'GET', popularPath)).status, 404);
+  assert.equal((await get(1000, { 'If-None-Match': initial.headers.get('ETag') })).status, 304);
+  const gzippedResponse = await get(1000, { 'Accept-Encoding': 'gzip' });
+  assert.equal(gzippedResponse.headers.get('Content-Encoding'), 'gzip');
+  assert.equal(gunzipSync(await gzippedResponse.bytes()).toString(), initialHTML);
+  assert.equal((await get(1000, {}, 'HEAD')).body, null);
+
+  await assert.rejects(write('no-shelf', first.id, { [popularPath]: null }), /inherited/);
+  const later = await write('updated', first.id, {
+    [popularPath]: [shelf(['<article>Popular 69</article>']), shelf(['<article>Popular 39</article>'], {}, 2000)]
+  });
+  const active = await activateStorefrontRelease(bucket, later.id, first);
+  const updated = await get(1000, { 'If-None-Match': initial.headers.get('ETag') });
+  assert.equal(updated.status, 200);
+  assert.equal(await updated.text(), initialHTML.replace('49', '69'));
+  const during = await get(2000, { 'If-None-Match': updated.headers.get('ETag') });
+  assert.equal(during.status, 200);
+  assert.equal(await during.text(), initialHTML.replace('49', '39'));
+  await rollbackStorefrontRelease(bucket, active);
+  assert.equal(await (await get(2000)).text(), initialHTML);
+});
+
 test('R2 releases switch without serving an old 404 and can be restored', async () => {
   const miniflare = new Miniflare(convertV4MiniflareOptions({
     modulesRoot: fileURLToPath(workerDirectory),
-    modules: ['worker.mjs', 'release-reader.mjs', 'release-storage.mjs', 'search.mjs', 'category-browse.mjs'].map(name => ({
+    modules: ['worker.mjs', 'release-reader.mjs', 'release-storage.mjs', 'search.mjs', 'category-browse.mjs', 'product-shelf-html.mjs'].map(name => ({
       type: 'ESModule', path: fileURLToPath(new URL(name, workerDirectory))
     })),
     compatibilityDate: '2026-11-01',
@@ -264,6 +349,9 @@ test('R2 releases switch without serving an old 404 and can be restored', async 
       Object.entries(await prepareOrderOffers(catalogs, releaseId, offerSecret))
         .map(([route, artifact]) => [route, [{ startsAt: null, ...artifact }]])
     );
+    const core = [gzipSync('<main>'), gzipSync('</main>')];
+    const compiledShelf = gzipSync('<article>Shared shelf</article>');
+    const shelfRoute = '/_shelves/en/popular';
     const base = await prepare('initial', null, {
       ...await offerRoutes(initialOffers, 'initial'),
       '/': [variant('<h1>Previous banner</h1>')],
@@ -271,12 +359,22 @@ test('R2 releases switch without serving an old 404 and can be restored', async 
       '/assets/compiled/0000000000000000.js': [variant('old tab bundle', 'application/javascript')],
       '/category/demo/': [variant('<h1>Previous category</h1>')],
       '/category/demo/_browse/2/': [variant('<h1>Previous category, page 2</h1>')],
+      '/en/product/shared/': [{ ...variant(Buffer.concat(core)), encoding: 'gzip',
+        pageSections: { lengths: core.map(member => member.length), shelves: [shelfRoute] } }],
+      [shelfRoute]: [{ ...variant(compiledShelf), encoding: 'gzip',
+        shelfBundle: { lengths: [compiledShelf.length], excluded: {} } }],
       '/search/index.json': [variant('[]', 'application/json')],
       '/sitemap.xml': [variant('<sitemapindex/>', 'application/xml')],
       '/sitemap-1.xml': [variant('<urlset/>', 'application/xml')],
       '/v1/feed.xml': [variant('<rss/>', 'application/xml')]
     });
     const initial = await activateStorefrontRelease(bucket, base.id, null);
+    assert.equal(await (await get('/en/product/shared/', { headers: { 'Accept-Encoding': 'identity' } })).text(),
+      '<main><article>Shared shelf</article></main>');
+    const compressedPage = await fetch(new URL('/en/product/shared/', await miniflare.ready), { headers: { 'Accept-Encoding': 'gzip' } });
+    assert.equal(compressedPage.headers.get('Content-Encoding'), 'gzip');
+    assert.equal(await compressedPage.text(), '<main><article>Shared shelf</article></main>');
+    assert.equal((await get(shelfRoute)).status, 404);
     assert.equal((await get('/sitemap-1.xml')).status, 200);
     assert.match(await (await get('/category/demo/?browse=2')).text(), /Previous category, page 2/);
     const missing = await get('/product/item/');

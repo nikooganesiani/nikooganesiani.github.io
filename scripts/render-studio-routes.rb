@@ -123,6 +123,7 @@ site.data["studio_render"] = { "products" => products_by_id, "skus" => products_
 related_categories = plan.fetch("related_categories")
 related_subcategories = plan.fetch("related_subcategories")
 related_size = plan.fetch("related_size")
+shared_shelf_routes = plan.fetch("shared_shelf_routes", []).to_set
 requested.each do |route|
   page = by_route.fetch(route)
   next unless page.respond_to?(:data) && page.data["layout"] == "product"
@@ -134,6 +135,14 @@ requested.each do |route|
   category_ids = related_categories.fetch(category, []).reject { |candidate| candidate == id }.first(related_size)
   page.data["studio_related_subcategory"] = subcategory_ids.filter_map { |candidate| products_by_id[candidate] }
   page.data["studio_related_category"] = category_ids.filter_map { |candidate| products_by_id[candidate] }
+  locale = page.data["storefront_locale"] || "ka"
+  {
+    "studio_subcategory_shelf" => "/_shelves/#{locale}/subcategory/#{category}/#{subcategory}",
+    "studio_category_shelf" => "/_shelves/#{locale}/category/#{category}",
+    "studio_popular_shelf" => "/_shelves/#{locale}/popular"
+  }.each do |key, shelf|
+    page.data[key] = shelf if shared_shelf_routes.include?(shelf)
+  end
 end
 
 canonical_link = Liquid::Template.parse("{{ canonical | absolute_url }}")
@@ -153,6 +162,8 @@ inventory = by_route.map do |route, document|
 end
 
 payload = site.site_payload
+shared_shelves = plan.fetch("shared_shelves", [])
+FileUtils.mkdir_p(File.join(destination, "_shared-shelves")) unless shared_shelves.empty?
 price_products = plan.fetch("price_products", []).to_set
 inventory_by_route = inventory.to_h { |entry| [entry.fetch("route"), entry] } unless price_products.empty?
 Jekyll::Hooks.trigger :site, :pre_render, site, payload
@@ -176,6 +187,23 @@ requested.each do |route|
     document.output = nil
   else
     document.write(site.dest)
+  end
+end
+shared_shelves.each do |shelf|
+  shelf.fetch("variants").each do |variant|
+    owner = variant["owner"]
+    candidates = shelf.fetch("candidates").reject { |candidate| candidate == owner }.first(shelf.fetch("cap"))
+    filename = File.basename(variant.fetch("file"), ".fragment") + ".html"
+    page = Jekyll::PageWithoutAFile.new(site, site.source, "_shared-shelves", filename)
+    page.data.merge!(
+      "storefront_locale" => shelf.fetch("locale"), "studio_product_shelf" => true,
+      "studio_shelf_kind" => shelf.fetch("kind"), "studio_shelf_category" => shelf["category"],
+      "studio_shelf_subcategory" => shelf["subcategory"], "product_id" => owner,
+      "studio_shelf_cards" => candidates.map { |id| products_by_id.fetch(id) }
+    )
+    page.content = "{% include product/published-shelf.html %}"
+    page.renderer.payload = payload
+    File.binwrite(File.join(destination, variant.fetch("file")), page.renderer.run)
   end
 end
 Jekyll::Hooks.trigger :site, :post_render, site, payload

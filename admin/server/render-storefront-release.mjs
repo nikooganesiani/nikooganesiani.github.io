@@ -10,7 +10,8 @@ import { storefrontSitemaps } from './storefront-sitemap.mjs';
 import { prepareOrderOffers } from '../../workers/storefront/order-offers.mjs';
 import { categoryBrowseSize } from '../../workers/storefront/category-browse.mjs';
 import { categoryBrowseGroups } from './category-browse-plan.mjs';
-import { productShelfGroups } from './product-shelf-plan.mjs';
+import { productShelfGroups, storefrontShelfPlan } from './product-shelf-plan.mjs';
+import { prepareShelfFiles, shelfBundleArtifact, storefrontProductPageArtifact } from './storefront-shelf-artifacts.mjs';
 
 const require = createRequire(import.meta.url);
 const { generatePages } = require('../../generate_pages.js');
@@ -37,12 +38,13 @@ export function storefrontProductIds(routes) {
 export async function renderStorefrontRelease({
   document, id, revision, now = Date.now(), root, destination, routes, site = 'https://enkaelectronics.com.ge',
   ruby = 'ruby', includePublicData = true, offerSecret, indexSearch = false, compressedHtml = false,
-  dataProductIds = storefrontProductIds(routes), priceDependencies
+  dataProductIds = storefrontProductIds(routes), priceDependencies, sharedProductShelves = false, selectShelf
 }) {
   const output = resolve(destination);
   await mkdir(output, { recursive: true });
   if ((await readdir(output)).length) throw new Error('The release render destination must be empty');
   if (routes !== null && (!Array.isArray(routes) || !routes.length)) throw new Error('The release render needs a route selection');
+  if (sharedProductShelves && !compressedHtml) throw new Error('Shared product shelves require compressed HTML');
 
   const catalogs = catalogFromStudio(document, { id, revision, now });
   if (indexSearch) for (const catalog of Object.values(catalogs)) catalog._enkaPublication.search = true;
@@ -57,12 +59,15 @@ export async function renderStorefrontRelease({
   const routePlan = join(output, 'routes.json');
   const inventoryFile = join(output, 'inventory.json');
   const shelves = productShelfGroups(catalogs.ka.products);
+  const sharedShelves = sharedProductShelves ? storefrontShelfPlan(catalogs.ka.products, shelves,
+    JSON.parse(await readFile(join(root, '_data/popular_items.json'), 'utf8'))) : [];
+  const shelfFiles = prepareShelfFiles(selectShelf ? sharedShelves.filter(selectShelf) : sharedShelves);
   await writeFile(routePlan, JSON.stringify({
     routes, inventory: inventoryFile, compressed_html: compressedHtml, products: productsFile,
     ...(priceDependencies?.size ? { price_products: [...priceDependencies.keys()] } : {}),
     category_browse: Object.fromEntries(categoryBrowseGroups(catalogs.ka.products)), browse_size: categoryBrowseSize,
     related_categories: Object.fromEntries(shelves.byCategory), related_subcategories: Object.fromEntries(shelves.bySubcategory),
-    related_size: shelves.size
+    related_size: shelves.size, shared_shelf_routes: sharedShelves.map(({ route }) => route), shared_shelves: shelfFiles
   }));
   const rendering = spawnSync(ruby, ['-S', 'bundle', 'exec', 'ruby', renderer, resolve(root), output, routePlan], {
     cwd: root, encoding: 'utf8'
@@ -78,7 +83,8 @@ export async function renderStorefrontRelease({
     }
   }
   const sharedBrowserData = renderStorefrontLocales(output, root, {
-    routeInventory: inventory, compactProductRoutes: true, compressedHtml, shareBrowserData: true
+    routeInventory: inventory, compactProductRoutes: true, compressedHtml, shareBrowserData: true,
+    fragments: shelfFiles.flatMap(shelf => shelf.variants.map(({ file }) => ({ file, locale: shelf.locale, origin: site })))
   });
   const buildAssets = optimizeSite(output, { compressedHtml, sharedBrowserData });
   const artifacts = {};
@@ -87,7 +93,15 @@ export async function renderStorefrontRelease({
     if (!contentTypes[extension]) throw new Error('Unknown type for storefront route ' + route);
     if (compressedHtml && extension === '.html') {
       const bodyPath = join(output, file + '.gz');
-      const hash = createHash('sha256').update(await readFile(bodyPath)).digest('hex');
+      const body = await readFile(bodyPath);
+      if (sharedProductShelves && storefrontProductIds([route]).size) {
+        const assembled = await storefrontProductPageArtifact(bodyPath, body);
+        if (assembled) {
+          artifacts[route] = assembled;
+          return;
+        }
+      }
+      const hash = createHash('sha256').update(body).digest('hex');
       artifacts[route] = { bodyPath, hash, encoding: 'gzip', contentType: contentTypes[extension] };
       return;
     }
@@ -103,6 +117,7 @@ export async function renderStorefrontRelease({
       }
     } else await readArtifact(route, file);
   }
+  for (const shelf of shelfFiles) artifacts[shelf.route] = await shelfBundleArtifact(shelf, output);
   const compiled = new Set([
     ...Object.keys(buildAssets.bundles), ...Object.values(buildAssets.styles), ...buildAssets.data
   ]);
@@ -112,7 +127,7 @@ export async function renderStorefrontRelease({
   await readArtifact('/assets/js/global/order-intake.js', 'assets/js/global/order-intake.js');
   const publicArtifacts = includePublicData ? { ...artifacts, ...storefrontDataArtifacts(catalogs, site, dataProductIds, now) } : artifacts;
   for (const artifact of Object.values(publicArtifacts)) {
-    if (artifact.bodyPath) continue;
+    if (artifact.bodyPath || artifact.encoding) continue;
     if (Buffer.byteLength(artifact.body) < 512) continue;
     artifact.body = gzipSync(artifact.body);
     artifact.encoding = 'gzip';

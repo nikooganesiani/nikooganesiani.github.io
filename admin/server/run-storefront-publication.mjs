@@ -9,7 +9,8 @@ import {
 } from '../../workers/storefront/release-storage.mjs';
 
 export async function runStorefrontPublication({
-  repository, bucket, build, getCachedSnapshot, cacheSnapshot, linkErpSkus = false, indexSearch = false, environment, templateVersion
+  repository, bucket, build, getCachedSnapshot, cacheSnapshot, linkErpSkus = false, indexSearch = false,
+  environment, templateVersion, sharedProductShelves = false
 }) {
   let job = await repository.claimPublication(templateVersion);
   if (!job) return null;
@@ -36,7 +37,8 @@ export async function runStorefrontPublication({
       if (errors.length) {
         return await repository.checkpointPublication(job, 'failed', JSON.stringify({ validationErrors: errors }));
       }
-      const changes = parent?.templateVersion === job.template_version ? snapshot.changes : null;
+      const sameTemplates = parent?.templateVersion === job.template_version && Boolean(parent?.sharedProductShelves) === sharedProductShelves;
+      const changes = sameTemplates ? snapshot.changes : null;
       const { routes, requiredRoutes, complete, priceWindows } = await build(snapshot.document, job, changes);
       for (const route of requiredRoutes) {
         if (!routes[route]?.length) throw new Error('A release artifact was not prepared: ' + route);
@@ -44,7 +46,7 @@ export async function runStorefrontPublication({
       if (complete && expected) await addRetiredStorefrontRoutes(bucket, expected.id, routes);
       await prepareStorefrontRelease(bucket, {
         id: job.id, parent: expected?.id ?? null, draftRevision: job.draft_revision,
-        templateVersion: job.template_version, routes, readBody: readFile, parallelShards: 12, priceWindows
+        templateVersion: job.template_version, routes, readBody: readFile, parallelShards: 12, priceWindows, sharedProductShelves
       });
       if (indexSearch) {
         const positions = new Map(snapshot.entries.filter(row => row.kind === 'product').map(row => [row.key, row.position]));

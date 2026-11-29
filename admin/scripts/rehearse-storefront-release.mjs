@@ -56,7 +56,7 @@ const { Miniflare, convertV4MiniflareOptions } = createRequire(require.resolve('
 const workerDirectory = new URL('../../workers/storefront/', import.meta.url);
 const miniflare = new Miniflare(convertV4MiniflareOptions({
   modulesRoot: fileURLToPath(workerDirectory),
-  modules: ['worker.mjs', 'release-reader.mjs', 'release-storage.mjs', 'search.mjs', 'category-browse.mjs'].map(name => ({
+  modules: ['worker.mjs', 'release-reader.mjs', 'release-storage.mjs', 'search.mjs', 'category-browse.mjs', 'product-shelf-html.mjs'].map(name => ({
     type: 'ESModule', path: fileURLToPath(new URL(name, workerDirectory))
   })),
   compatibilityDate: '2026-11-01',

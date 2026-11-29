@@ -34,11 +34,13 @@ const cacheKey = id => 'studio-private/snapshots/' + id + '.json.gz';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const scratch = fileURLToPath(new URL('../../.local/release-builds/', import.meta.url));
 const indexSearch = env.STOREFRONT_INDEX_SEARCH === 'true';
+const sharedProductShelves = env.STOREFRONT_SHARED_PRODUCT_SHELVES === 'true';
 try {
   const settings = {
     repository,
     bucket,
     indexSearch,
+    sharedProductShelves,
     environment: env.STOREFRONT_TARGET,
     templateVersion: env.STOREFRONT_TEMPLATE_VERSION,
     linkErpSkus: env.STOREFRONT_LINK_ERP_SKUS === 'true',
@@ -47,7 +49,7 @@ try {
         throw new Error('The executor does not have the requested template revision');
       }
       return buildStorefrontInWorker(document, pending, changes, {
-        root, scratch, indexSearch, offerSecret: env.STOREFRONT_OFFER_SECRET
+        root, scratch, indexSearch, sharedProductShelves, offerSecret: env.STOREFRONT_OFFER_SECRET
       });
     },
     async getCachedSnapshot(id) {

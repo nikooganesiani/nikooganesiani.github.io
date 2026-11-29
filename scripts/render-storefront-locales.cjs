@@ -26,7 +26,7 @@ function* pages(directory, suffix) {
 }
 
 function renderStorefrontLocales(destination = path.resolve(__dirname, '../_site'), source = path.resolve(__dirname, '..'), {
-  routeInventory = [], compactProductRoutes = false, compressedHtml = false, shareBrowserData = false
+  routeInventory = [], compactProductRoutes = false, compressedHtml = false, shareBrowserData = false, fragments = []
 } = {}) {
   if (fs.existsSync(path.join(destination, 'assets/build-manifest.json'))) return;
   const dictionary = JSON.parse(fs.readFileSync(path.join(source, 'assets/i18n/translations.json'), 'utf8'));
@@ -74,6 +74,9 @@ function renderStorefrontLocales(destination = path.resolve(__dirname, '../_site
       const noindex = nodes.some(node => node.tagName === 'meta' && attr(node, 'name') === 'robots' && /\bnoindex\b/i.test(attr(node, 'content')));
       routes.set(route, { file, url, base, locale, noindex, canonical: url.pathname === route });
     }
+  }
+  for (const { file, locale, origin } of fragments) {
+    routes.set(file, { file: path.join(destination, file), url: new URL(origin), locale, noindex: true, canonical: false });
   }
   const linksByLocale = {};
   const serializedRoutes = {};

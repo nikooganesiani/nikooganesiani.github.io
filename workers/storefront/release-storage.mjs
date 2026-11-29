@@ -1,3 +1,5 @@
+import { privateShelfPath, productShelfMetadata } from './product-shelf-html.mjs';
+
 const prefix = 'storefront';
 const activeKey = `${prefix}/active.json`;
 const objectKey = hash => `${prefix}/objects/${hash}`;
@@ -49,8 +51,8 @@ export async function addRetiredStorefrontRoutes(bucket, parent, routes) {
   for (const hash of Object.values(manifest.shards)) {
     const shard = await (await readReleaseObject(bucket, hash)).json();
     for (const route of Object.keys(shard)) {
-      // Existing tabs may still request a shared bundle by its immutable URL.
-      if (!immutableStorefrontAsset(route) && !Object.hasOwn(routes, route)) routes[route] = null;
+      // Existing tabs may use immutable assets, and product pages may inherit a shelf.
+      if (!immutableStorefrontAsset(route) && !privateShelfPath(route) && !Object.hasOwn(routes, route)) routes[route] = null;
     }
   }
 }
@@ -61,24 +63,26 @@ function validateArtifact({ body, contentType, status = 200, encoding }) {
   if (encoding !== undefined && encoding !== 'gzip') throw new Error('Unsupported storefront artifact encoding');
 }
 
-async function storeRoute(bucket, artifact, readBody, knownHashes) {
+async function storeRoute(bucket, route, artifact, readBody, knownHashes) {
   if (artifact.location !== undefined) {
-    if (!/^\/(?![\/\\])/.test(artifact.location) || ![301, 302, 307, 308].includes(artifact.status)) {
+    if (privateShelfPath(route) || !/^\/(?![\/\\])/.test(artifact.location) || ![301, 302, 307, 308].includes(artifact.status)) {
       throw new Error('Invalid storefront redirect');
     }
     return { location: artifact.location, status: artifact.status };
   }
   if (artifact.bodyPath) artifact = { ...artifact, body: await readBody(artifact.bodyPath) };
   validateArtifact(artifact);
+  const shelfMetadata = productShelfMetadata(route, artifact);
   return {
     hash: await storeObject(bucket, artifact.body, knownHashes),
     contentType: artifact.contentType,
     status: artifact.status ?? 200,
-    ...(artifact.encoding ? { encoding: artifact.encoding } : {})
+    ...(artifact.encoding ? { encoding: artifact.encoding } : {}),
+    ...shelfMetadata
   };
 }
 
-async function storeVariants(bucket, variants, readBody, knownHashes) {
+async function storeVariants(bucket, route, variants, readBody, knownHashes) {
   if (!Array.isArray(variants) || !variants.length || variants[0].startsAt !== null) {
     throw new Error('A storefront route needs a default variant');
   }
@@ -88,14 +92,14 @@ async function storeVariants(bucket, variants, readBody, knownHashes) {
     if (position > 0 && (!Number.isSafeInteger(startsAt) || startsAt <= previous)) {
       throw new Error('Storefront price windows must be ordered');
     }
-    ready.push({ startsAt, ...await storeRoute(bucket, artifact, readBody, knownHashes) });
+    ready.push({ startsAt, ...await storeRoute(bucket, route, artifact, readBody, knownHashes) });
     if (startsAt !== null) previous = startsAt;
   }
   return ready;
 }
 
 export async function prepareStorefrontRelease(bucket, {
-  id, parent = null, draftRevision, templateVersion, routes, readBody, parallelShards = 1, priceWindows
+  id, parent = null, draftRevision, templateVersion, routes, readBody, parallelShards = 1, priceWindows, sharedProductShelves = false
 }) {
   if (!/^[a-zA-Z0-9_-]{1,100}$/.test(id) || id === parent || !Number.isSafeInteger(draftRevision) || !templateVersion) {
     throw new Error('Invalid storefront release');
@@ -108,6 +112,13 @@ export async function prepareStorefrontRelease(bucket, {
   const previous = parent ? await readReleaseManifest(bucket, parent) : null;
   const shards = { ...previous?.shards };
   const patch = Object.entries(routes);
+  const neededShelves = new Set();
+  for (const [route, variants] of patch) {
+    if (privateShelfPath(route) && !variants) throw new Error('A product shelf may be inherited by existing pages');
+    for (const artifact of variants || []) {
+      for (const shelf of artifact.pageSections?.shelves || []) neededShelves.add(shelf);
+    }
+  }
   let sitemapParts = previous?.sitemapParts || [];
   if (Object.hasOwn(routes, '/sitemap.xml')) {
     for (const route of sitemapParts) if (!Object.hasOwn(routes, route)) patch.push([route, null]);
@@ -125,7 +136,7 @@ export async function prepareStorefrontRelease(bucket, {
     for (const [route, variants] of patch) {
       if (!route.startsWith('/') || route.startsWith('//')) throw new Error('Invalid storefront route');
       if (variants === null) entries.delete(route);
-      else entries.set(route, await storeVariants(bucket, variants, readBody, knownHashes));
+      else entries.set(route, await storeVariants(bucket, route, variants, readBody, knownHashes));
     }
     if (entries.size) {
       const contents = JSON.stringify(Object.fromEntries([...entries].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)));
@@ -146,11 +157,20 @@ export async function prepareStorefrontRelease(bucket, {
   };
   await Promise.all(Array.from({ length: Math.min(changes.size, parallelShards) }, prepareNext));
   if (failure) throw failure;
+  // Changed pages may reuse a prepared shelf from their parent release.
+  const inheritedShelves = Map.groupBy([...neededShelves].filter(route => !Object.hasOwn(routes, route)), shardFor);
+  for (const [key, shelves] of inheritedShelves) {
+    const contents = shards[key] && await (await readReleaseObject(bucket, shards[key])).json();
+    if (shelves.some(route => !contents?.[route]?.every(artifact => artifact.shelfBundle))) {
+      throw new Error('A product page is missing a prepared shelf');
+    }
+  }
 
   const manifest = {
     id, parent, draftRevision, templateVersion, shards: Object.fromEntries(Object.entries(shards).sort()),
     ...(sitemapParts.length ? { sitemapParts } : {}),
-    ...(priceWindows === undefined ? {} : { priceWindows })
+    ...(priceWindows === undefined ? {} : { priceWindows }),
+    ...(sharedProductShelves ? { sharedProductShelves } : {})
   };
   const metadata = JSON.stringify(manifest);
   const written = await bucket.put(manifestKey(id), metadata, { httpMetadata: jsonMetadata, onlyIf: absent() });

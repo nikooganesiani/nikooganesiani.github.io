@@ -1,0 +1,8 @@
+{%- assign store_catalog = site.data.catalog -%}
+{%- if site.data.studio.store -%}{%- assign store_catalog = site.data.studio.catalog -%}{%- endif -%}
+{%- assign cat_data = store_catalog[first_cat] -%}
+{%- assign cat_name = cat_data.title | default: first_cat -%}
+{%- assign sub_name = first_sub -%}
+{%- for sub in cat_data.subs -%}
+  {%- if sub.id == first_sub -%}{%- assign sub_name = sub.name -%}{%- break -%}{%- endif -%}
+{%- endfor -%}
