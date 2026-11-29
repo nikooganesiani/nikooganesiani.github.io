@@ -3,8 +3,8 @@
 {% assign recommendation_fallback = '' | split: ',' %}
 <section id="recommendationsSection" class="mt-9" aria-label="პროდუქტები თქვენთვის" data-popular-ids="{{ site.data.popular_items.items | default: site.data.popular_items | join: ',' | escape }}">
   <div id="recommendationFeed" class="space-y-10 sm:space-y-12">
-    <noscript>
-    <div class="space-y-10 sm:space-y-12">
+    <div class="space-y-10 sm:space-y-12" data-recommendation-initial>
+    {% assign recommendation_rows = 0 %}
     {% for recommendation_category in store_catalog %}
       {% assign recommendation_category_id = recommendation_category[0] %}
       {% assign recommendation_products = site.products | where_exp: 'item', 'item.categories contains recommendation_category_id' %}
@@ -23,15 +23,16 @@
         {% endfor %}
       {% endcapture %}
       {% if recommendation_count > 0 %}
+      {% assign recommendation_rows = recommendation_rows | plus: 1 %}
       <section aria-labelledby="recommendationFallback-{{ recommendation_category_id }}">
-        <h2 id="recommendationFallback-{{ recommendation_category_id }}" class="mb-5 text-[length:22px] font-semibold tracking-tight text-[color:light-dark(var(--color-slate-900),var(--color-night-ink))]"><a href="{{ '/category/' | append: recommendation_category_id | append: '/' | relative_url }}" class="no-underline underline-offset-4 hover:text-accent hover:underline focus-visible:text-accent focus-visible:underline">{{ recommendation_category[1].title | escape }}</a></h2>
+        <h2 id="recommendationFallback-{{ recommendation_category_id }}" class="mb-5 text-[length:22px] font-semibold leading-snug tracking-tight text-[color:light-dark(var(--color-slate-900),var(--color-night-ink))]"><a href="{{ '/category/' | append: recommendation_category_id | append: '/' | relative_url }}" class="no-underline underline-offset-4 hover:text-accent hover:underline focus-visible:text-accent focus-visible:underline">{{ recommendation_category[1].title | escape }}</a></h2>
         <div class="product-carousel flex gap-6 overflow-x-auto snap-x snap-mandatory [scrollbar-width:none] pb-2.5 [&::-webkit-scrollbar]:hidden max-[768px]:gap-4" tabindex="0" role="group" aria-label="{{ recommendation_category[1].title | escape }}">{{ recommendation_cards }}</div>
       </section>
+      {% if recommendation_rows == 4 %}{% break %}{% endif %}
       {% endif %}
     {% endfor %}
     </div>
-    <p class="mt-5 text-sm text-[color:light-dark(var(--color-slate-600),var(--color-night-copy))]">პერსონალური რეკომენდაციებისთვის ჩართეთ JavaScript. ყველა პროდუქტი ხელმისაწვდომია <a class="text-accent underline" href="/category/">კატალოგში</a>.</p>
-    </noscript>
+    <noscript><p class="mt-5 text-sm text-[color:light-dark(var(--color-slate-600),var(--color-night-copy))]">პერსონალური რეკომენდაციებისთვის ჩართეთ JavaScript. ყველა პროდუქტი ხელმისაწვდომია <a class="text-accent underline" href="/category/">კატალოგში</a>.</p></noscript>
   </div>
   <p id="recommendationsStatus" class="mt-6 text-sm leading-relaxed text-[color:light-dark(var(--color-slate-600),var(--color-night-copy))] empty:hidden" role="status" aria-live="polite"></p>
   <div class="mt-5 flex flex-wrap items-center gap-3">
