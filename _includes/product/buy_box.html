@@ -1,5 +1,8 @@
 {% assign order_action = 'inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-control bg-brand px-4 py-3 text-sm font-semibold text-white no-underline cursor-pointer hover:bg-brand-dark motion-safe:transition-colors disabled:cursor-default disabled:bg-surface disabled:text-muted' %}
 {% assign order_field = 'h-12 rounded-control border border-[color:light-dark(#d9dfe7,var(--color-night-line-strong))] bg-surface text-[length:15px] text-ink hover:border-accent focus-within:border-accent focus-within:ring-1 focus-within:ring-accent max-[768px]:text-base' %}
+{% assign company = site.data.studio.company | default: site.data.info.company %}
+{% assign order_phone = company.phone | default: site.data.info.company.phone %}
+{% assign order_phone_link = company.phone_link | default: site.data.info.company.phone_link %}
 <div id="productData" hidden data-id="{{ page.product_id | escape }}" data-sku="{{ page.sku | escape }}" data-name="{{ product_name | escape }}" data-price="{{ product_price }}" data-old-price="{{ page.oldPrice | escape }}" data-stock="{{ product_stock | escape }}" data-cat="{{ first_cat | escape }}" data-subcat="{{ first_sub | escape }}" data-image="{{ first_product_img | escape }}"{% if page.offer_id %} data-offer-id="{{ page.offer_id | escape }}"{% endif %}></div>
 <div class="[grid-area:purchase] min-w-0 pt-5 min-[1200px]:pt-0 min-[1200px]:[@media(min-height:700px)]:sticky top-[calc(var(--site-header-height,_80px)_+_16px)] max-[768px]:pt-0 print:static">
   <div data-product-offer class="rounded-(--radius-panel) border-2 border-dashed border-accent bg-canvas p-4">
@@ -41,7 +44,7 @@
     <p class="mt-3 text-muted text-[length:12px] leading-[1.7] [&_a]:text-accent-strong [&_a]:underline [&_a]:underline-offset-[3px]">ღილაკზე „შეკვეთა“ დაჭერით ეთანხმებით <a href="{{ '/info/privacy' | relative_url }}">კონფიდენციალურობის პოლიტიკას</a>. შეკვეთა დასტურდება ოპერატორთან საუბრისას. <a href="{{ '/info/terms' | relative_url }}">შეძენის პირობები</a></p>
   </form>
   </div>
-  <noscript><p class="text-[color:light-dark(#68717f,var(--color-night-copy))] text-[length:13px] leading-[1.7] mb-4">ონლაინ შეკვეთისთვის ჩართეთ JavaScript ან დაგვირეკეთ: <a href="tel:+995551178990">+995 551 17 89 90</a>.</p></noscript>
+  <noscript><p class="text-[color:light-dark(#68717f,var(--color-night-copy))] text-[length:13px] leading-[1.7] mb-4">ონლაინ შეკვეთისთვის ჩართეთ JavaScript ან დაგვირეკეთ: <a href="tel:{{ order_phone_link | escape }}">{{ order_phone | escape }}</a>.</p></noscript>
 
-  <a class="flex items-center justify-center flex-wrap gap-[7px] mt-[17px] text-[length:12px] leading-[1.5] no-underline text-muted [&_strong]:text-[length:12px] [&_strong]:font-medium [&_strong]:text-[color:light-dark(#626c79,var(--color-night-copy))] [&:hover_strong]:text-accent max-[768px]:text-[length:12px] max-[768px]:[&_strong]:text-[length:12px]" href="tel:+995551178990">{% include icons.html name='phone' size=15 %}<span>გაქვთ კითხვა?</span><strong>+995 551 17 89 90</strong></a>
+  <a class="flex items-center justify-center flex-wrap gap-[7px] mt-[17px] text-[length:12px] leading-[1.5] no-underline text-muted [&_strong]:text-[length:12px] [&_strong]:font-medium [&_strong]:text-[color:light-dark(#626c79,var(--color-night-copy))] [&:hover_strong]:text-accent max-[768px]:text-[length:12px] max-[768px]:[&_strong]:text-[length:12px]" href="tel:{{ order_phone_link | escape }}">{% include icons.html name='phone' size=15 %}<span>გაქვთ კითხვა?</span><strong>{{ order_phone | escape }}</strong></a>
 </div>

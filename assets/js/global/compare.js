@@ -160,14 +160,20 @@
     loading = true;
     failed = false;
     render();
+    const selected = [...selection];
     try {
-      const { products } = await window.fetchCatalogCached();
-      catalog = indexProducts(products);
+      const products = window.ENKA_RELEASE_CATALOG
+        ? await window.fetchCatalogSelection(selected)
+        : (await window.fetchCatalogCached()).products;
+      catalog = indexProducts(products.filter(Boolean));
     } catch {
       failed = true;
     } finally {
       loading = false;
-      if (modal.classList.contains('active')) render();
+      if (modal.classList.contains('active')) {
+        if (window.ENKA_RELEASE_CATALOG && [...selection].some(id => !selected.includes(id))) load();
+        else render();
+      }
     }
   }
 
@@ -235,6 +241,11 @@
   });
   window.addEventListener('enka:prices-change', event => {
     if (!catalog) return;
+    if (window.ENKA_RELEASE_CATALOG) {
+      if (modal.classList.contains('active')) load();
+      else catalog = undefined;
+      return;
+    }
     catalog = indexProducts(event.detail.products);
     if (!modal.classList.contains('active')) return;
     for (const cell of results.querySelectorAll('[data-compare-price]')) {
