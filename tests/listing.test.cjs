@@ -218,12 +218,14 @@ function harness({ mode = 'category', search = '', blockedStorage = false, width
     return new Promise((resolve, reject) => pending.push({ resolve, reject }));
   };
   window.ENKA_RELEASE_SEARCH = indexed;
-  window.fetchReleaseListing = (state, limit, signal) =>
-    new Promise((resolve, reject) => pending.push({ state, limit, signal, resolve, reject }));
+  window.fetchReleaseSearch = query => new Promise((resolve, reject) => pending.push({ query, resolve, reject }));
+  window.fetchReleaseListing = (state, limit, signal, terms) =>
+    new Promise((resolve, reject) => pending.push({ state, limit, signal, terms, resolve, reject }));
   window.CatalogListing.mount(mode);
   const flush = async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); };
   return { nodes, preset, pending, history, location, document, grid: nodes[mode === 'search' ? 'searchResultsGrid' : 'catalogContainer'],
     async resolve(products,store) { pending.at(-1).resolve({ products,store }); await flush(); }, async reject() { pending.at(-1).reject(Error('offline')); await flush(); },
+    async replyQuery(products, truncated = false, searchTerms) { pending.at(-1).resolve({ products, truncated, searchTerms }); await flush(); },
     async replyPage(products, { page = 1, total, release = 'release', priceWindow = '-1' }) {
       pending.at(-1).resolve({ products, page, total, release, priceWindow,
         facets: { price: [1, 40], brands: [], stock: {}, specs: {}, pills: {}, pillTotal: total } });
@@ -296,6 +298,46 @@ test('Prepared categories append server pages and restore the loaded slice on Ba
   assert.equal(h.pending.at(-1).state.sort, 'price-asc');
   await h.replyPage(items.slice(0, 16), { total: items.length });
   assert.equal(h.grid.children.length, 16);
+});
+
+test('Indexed search paginates broad results past the candidate limit and filters the whole match set', async () => {
+  const items = Array.from({ length: 259 }, (_, i) => ({ id: 'coffee-' + i, name: 'Coffee ' + i, price: i + 1 }));
+  const h = harness({ mode: 'search', search: '?result=cofefe&page=9&max=200', indexed: true });
+  assert.equal(h.pending[0].query, 'cofefe');
+  await h.replyQuery(items.slice(0, 120), true, ['coffee']);
+  assert.equal(h.pending.at(-1).state.page, 9);
+  assert.equal(h.pending.at(-1).state.max, '200');
+  assert.deepEqual(h.pending.at(-1).terms, ['coffee']);
+  await h.replyPage(items.slice(128, 144), { page: 9, total: 200 });
+  assert.equal(h.grid.children[0].dataset.productId, 'coffee-128');
+  assert.equal(h.nodes.paginationProgressBar.max, 200);
+  assert.equal(h.nodes.loadPreviousBtn.hidden, false);
+  h.nodes.loadMoreBtn.click();
+  await h.replyPage(items.slice(144, 160), { page: 10, total: 200 });
+  assert.equal(h.grid.children.length, 32);
+  assert.equal(h.grid.children.at(-1).dataset.productId, 'coffee-159');
+  h.nodes.sortMenu.fire('change', { target: { value: 'price-desc' } });
+  assert.equal(h.pending.at(-1).state.sort, 'price-desc');
+  assert.equal(h.pending.at(-1).state.page, 1);
+  assert.deepEqual(h.pending.at(-1).terms, ['coffee']);
+  await h.replyPage(items.slice(184, 200).reverse(), { total: 200 });
+  assert.equal(h.grid.children[0].dataset.productId, 'coffee-199');
+});
+
+test('Changing a broad indexed search aborts its page and keeps exact results on candidate search', async () => {
+  const h = harness({ mode: 'search', search: '?result=coffee', indexed: true });
+  await h.replyQuery(catalog, true);
+  const old = h.pending.at(-1);
+  h.backTo('?result=sk-1');
+  assert.equal(old.signal.aborted, true);
+  old.resolve({ products: catalog, total: 1000 });
+  await Promise.resolve();
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(h.pending.at(-1).query, 'sk-1');
+  await h.replyQuery([catalog[0]]);
+  assert.equal(h.grid.children.length, 1);
+  assert.equal(h.grid.children[0].dataset.productId, 'coffee-a');
 });
 
 test('Responsive page sizes apply to results, Load More and history', async () => {
