@@ -90,10 +90,32 @@ try {
   await publish('after-sale', sale.active, 69);
 
   const browserSource = await readFile(new URL('../../assets/js/global/order-intake.js', import.meta.url), 'utf8');
+  const inlineOrderSource = await readFile(new URL('../../assets/js/product/inline-order.js', import.meta.url), 'utf8');
   const tabStorage = new Map();
+  const elements = new Map();
+  const handlers = new Map();
+  const confirmations = [];
+  const browserPurchases = [];
+  const metaPurchases = [];
+  const orderGuards = [];
+  for (const id of [
+    'inlineOrderForm', 'inlineName', 'inlinePhone', 'submitInlineOrderBtn', 'inlineOrderButtonText',
+    'inlineOrderError', 'inlineOrderFields', 'inlineEmailHp', 'inlineNameError', 'inlinePhoneError'
+  ]) {
+    elements.set(id, {
+      id, value: '', hidden: true, disabled: false, dataset: {}, append() {},
+      setAttribute() {}, removeAttribute() {}, toggleAttribute() {},
+      addEventListener(type, callback) { handlers.set(id + ':' + type, callback); }
+    });
+  }
   const window = {
     ENKA_TURNSTILE_SITE_KEY: 'fixture-widget',
-    enkaGoogleAnalytics: { supportsServerDelivery: true },
+    enkaGoogleAnalytics: {
+      supportsServerDelivery: true,
+      orderAccepted(product, eventId, delivery) { browserPurchases.push({ price: Number(product.price), eventId, delivery }); }
+    },
+    sendCapiEvent(event) { metaPurchases.push(event); },
+    showOrderConfirm(order) { confirmations.push(Number(order.price)); },
     enkaMeasurement: {
       snapshot: async () => ({
         consent: { analytics_storage: 'granted', ad_user_data: 'granted' },
@@ -105,8 +127,18 @@ try {
       execute() {}, remove() {}
     }
   };
-  runInNewContext(browserSource, {
-    window, document: { createElement: () => ({ remove() {} }) },
+  runInNewContext(browserSource + '\n' + inlineOrderSource, {
+    window,
+    document: {
+      createElement: () => ({ remove() {} }),
+      getElementById: id => elements.get(id),
+      addEventListener(type, callback) {
+        assert.equal(type, 'DOMContentLoaded');
+        callback();
+      }
+    },
+    checkOrderSpamGuard: (_name, phone) => ({ allowed: true, exactSignature: phone }),
+    recordSuccessfulOrder: signature => { orderGuards.push(signature); },
     sessionStorage: {
       getItem: key => tabStorage.get(key), setItem: (key, value) => tabStorage.set(key, value),
       removeItem: key => tabStorage.delete(key)
@@ -125,19 +157,33 @@ try {
     }, AbortSignal, TextEncoder, crypto, setTimeout, clearTimeout
   });
 
-  const form = { append() {} };
+  const form = elements.get('inlineOrderForm');
+  form.dataset.available = 'true';
   const data = { name: 'Isolated order', phone: '+995555000021', product_id: 'order-open', offer: sale.token };
-  await assert.rejects(() => window.submitEnkaOrder(form, data), /Simulated response lost/);
-  const repeated = await window.submitEnkaOrder(form, { ...data, offer: undefined });
-  assert.equal(repeated.status, 200);
-  const saleOrder = await repeated.json();
-  assert.equal(Number(saleOrder.unit_price), 49);
-  assert.equal(saleOrder.purchase_delivery, 'server');
-  assert.equal(saleOrder.google_delivery, 'server');
+  elements.get('inlineName').value = data.name;
+  elements.get('inlinePhone').value = data.phone;
+  window.currentProduct = { id: data.product_id, name: 'Order fixture open', price: '49', stockStatus: 'in_stock', offer_id: sale.token };
+  const submit = () => handlers.get('inlineOrderForm:submit')({
+    preventDefault() {}, submitter: elements.get('submitInlineOrderBtn')
+  });
+  await submit();
+  assert.equal(simulatedLostResponse, true, rpcFailure);
+  assert.equal(elements.get('inlineOrderError').hidden, false);
+  assert.deepEqual(confirmations, []);
+  window.currentProduct = { ...window.currentProduct, price: '69', offer_id: undefined };
+  await submit();
+  assert.equal(elements.get('inlineOrderError').hidden, true);
+  assert.deepEqual(confirmations, [49]);
   assert.equal(acceptedOrderIds[0], acceptedOrderIds[1]);
-  const legacy = await window.submitEnkaOrder(form, { ...data, phone: '+995555000022', offer: undefined });
-  assert.equal(legacy.status, 200);
-  assert.equal(Number((await legacy.json()).unit_price), 69);
+  elements.get('inlinePhone').value = '+995555000022';
+  await submit();
+  assert.deepEqual(confirmations, [49, 69]);
+  assert.deepEqual(orderGuards, [data.phone, '+995555000022']);
+  assert.deepEqual(browserPurchases, [
+    { price: 49, eventId: 'purchase_' + acceptedOrderIds[0], delivery: 'server' },
+    { price: 69, eventId: 'purchase_' + acceptedOrderIds[2], delivery: 'server' }
+  ]);
+  assert.deepEqual(metaPurchases, []);
   const closed = await window.submitEnkaOrder(form, { ...data, phone: '+995555000023', product_id: 'order-closed', offer: undefined });
   assert.equal(closed.status, 422);
 
@@ -151,7 +197,7 @@ try {
   assert.deepEqual(totals, { stored: 2, created: 2, open_stock: 0, closed_stock: 3 });
   const { rows: outbox } = await db.query("select (payload->>'value')::double precision as value, payload->>'google_delivery' as delivery from public.enka_purchase_outbox order by value");
   assert.deepEqual(outbox, [{ value: 49, delivery: 'server' }, { value: 69, delivery: 'server' }]);
-  console.log(JSON.stringify({ ...totals, displayedPrice: 49, legacyPrice: 69, afterReplay: 'same order', closedStatus: closed.status, outbox }));
+  console.log(JSON.stringify({ ...totals, formConfirmations: confirmations, afterReplay: 'same order', closedStatus: closed.status, outbox }));
 } finally {
   await db.close();
   await runtime.dispose();
