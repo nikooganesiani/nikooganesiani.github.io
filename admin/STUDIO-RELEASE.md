@@ -34,6 +34,8 @@ node --test tests/*.test.cjs admin/tests/*.test.mjs
 
 Для первого запуска файл `.github/workflows/publish-storefront.yml` должен появиться в основной ветке репозитория. GitHub принимает `workflow_dispatch` после регистрации этого файла. Обычная публикация запускает отдельный workflow с указанной версией шаблонов.
 
+Текущий токен `ENKA Studio publication dispatcher` истекает 29 ноября 2027 года. Замените его до этой даты. Создайте новый fine-grained токен для репозитория витрины с разрешением Actions read and write, обновите `STOREFRONT_GITHUB_DISPATCH_TOKEN` у Worker Studio и проверьте запуск публикации текущей ревизии. После проверки отзовите старый токен. При отказе запуска остаётся доступен последний рабочий выпуск, а задания можно повторить с тем же идентификатором.
+
 Worker Studio переключается на PostgreSQL через `STUDIO_STORAGE=postgres`. URL, идентификаторы, секреты, маршруты и привязки тестового и рабочего контуров настраиваются отдельно. Для самостоятельной проверки сборки Worker используйте `workers/storefront/wrangler.staging.example.jsonc` с флагом `--dry-run`.
 
 Флаг `STUDIO_PAGED_CATALOG=true` включает постраничные списки товаров и переводов, точечное сохранение карточек и сводку публикации из PostgreSQL. Для него требуются миграции `enka_studio_product_versions`, `enka_studio_product_directory`, `enka_studio_product_scope`, `enka_studio_publication_review` и новая версия Edge Function `enka-studio`. Полная семантическая проверка перед активацией выполняется исполнителем по закреплённой ревизии. GitHub Actions передаёт окружение в `STOREFRONT_TARGET`. При ошибках проверки задание получает статус «Остановлено» и показывает ошибки в Studio. Если исполнитель остановился, Studio разрешает повторить то же задание по истечении его аренды.
