@@ -45,7 +45,7 @@ function normalizeCatalog(data) {
   return products;
 }
 
-function productPageMetadata(product, page = {}, { cardOnly = false } = {}) {
+function productPageMetadata(product, page = {}, { cardOnly = false, includeDescription = false } = {}) {
   const rawImages = Array.isArray(product.images) ? product.images : [product.image];
   const cardImages = globalThis.EnkaCardImages;
   const cardSrcsets = Object.fromEntries(rawImages.flatMap(source => {
@@ -75,6 +75,7 @@ function productPageMetadata(product, page = {}, { cardOnly = false } = {}) {
       longDescription: product.longDescription || product.description || '',
       warranty: product.warranty || ''
     } : {}),
+    ...(cardOnly && includeDescription ? { description: product.description || '' } : {}),
     categories: Array.isArray(product.categories) ? product.categories.filter(value => typeof value === 'string') : [],
     subcategories: Array.isArray(product.subcategories) ? product.subcategories.filter(value => typeof value === 'string') : [],
     ...page
@@ -110,7 +111,10 @@ async function generatePages({ catalogFile, localeFiles = {}, catalogs, root = p
   fs.mkdirSync(productsDir, { recursive: true });
   if (virtualProducts) {
     for (const product of products) {
-      virtualProducts.georgian.push(productPageMetadata(product, {}, { cardOnly: virtualProducts.selectedIds && !virtualProducts.selectedIds.has(product.id) }));
+      virtualProducts.georgian.push(productPageMetadata(product, {}, {
+        cardOnly: virtualProducts.selectedIds && !virtualProducts.selectedIds.has(product.id),
+        includeDescription: virtualProducts.catalogText
+      }));
     }
   } else {
     for (const product of products) fs.writeFileSync(path.join(productsDir, product.id + '.md'), productFrontMatter(product));

@@ -116,6 +116,7 @@ test('Category HTML updates the affected page and removes pages left empty by a 
   const removed = value => ({ kind: 'product', key: value.id, content: null });
   const pageTwoProduct = products[categoryBrowseSize + 7];
   const changed = storefrontRoutePlan(catalog, [{ before: row({ ...pageTwoProduct, price: '55' }), after: row(pageTwoProduct) }]);
+  assert.ok(changed.routes.includes('/llms-full.txt'), 'The full catalog text includes the current product price');
   assert.deepEqual(changed.routes.filter(route => route.startsWith('/category/') && route.includes('_browse')),
     ['/category/kitchen/_browse/2/', '/category/kitchen/coffee/_browse/2/', '/category/_browse/2/']);
   assert.equal(changed.removed.length, 0);

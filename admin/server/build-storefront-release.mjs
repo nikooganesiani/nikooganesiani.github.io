@@ -1,7 +1,8 @@
 import { mkdir, mkdtemp } from 'node:fs/promises';
 import { join } from 'node:path';
-import { renderStorefrontRelease } from './render-storefront-release.mjs';
+import { renderStorefrontRelease, storefrontProductIds } from './render-storefront-release.mjs';
 import { storefrontRoutePlan } from './storefront-route-plan.mjs';
+import { storeEngine } from '../public/model.js';
 import { immutableStorefrontAsset } from '../../workers/storefront/release-storage.mjs';
 
 export async function buildStorefrontRelease(document, job, changes, { root, scratch, ruby, offerSecret, indexSearch }) {
@@ -17,14 +18,29 @@ export async function buildStorefrontRelease(document, job, changes, { root, scr
   }
 
   const priceWindows = [...windows].sort((a, b) => a - b);
+  const changedPrices = changedPricesAtBoundaries(document, baseline, priceWindows);
+  const priceDependencies = new Map();
+  for (const ids of changedPrices.values()) {
+    for (const id of ids) if (!priceDependencies.has(id)) priceDependencies.set(id, new Set());
+  }
+  const dataProductIds = storefrontProductIds(selection);
   await mkdir(scratch, { recursive: true });
   const routes = Object.fromEntries(removed.map(route => [route, null]));
   let requiredRoutes;
   for (const startsAt of [null, ...priceWindows]) {
+    let htmlRoutes = selection;
+    if (startsAt !== null) {
+      const changed = changedPrices.get(startsAt);
+      const affected = new Set(['/', '/ru/', '/en/']);
+      for (const id of changed) for (const route of priceDependencies.get(id)) affected.add(route);
+      if (changed.length && requiredRoutes.includes('/llms-full.txt')) affected.add('/llms-full.txt');
+      htmlRoutes = [...affected];
+    }
     const destination = await mkdtemp(join(scratch, 'html-'));
     const artifacts = await renderStorefrontRelease({
       document, id: job.id, revision: job.draft_revision, now: startsAt ?? baseline,
-      root, destination, routes: selection, ruby, offerSecret, indexSearch, compressedHtml: true
+      root, destination, routes: htmlRoutes, ruby, offerSecret, indexSearch, compressedHtml: true,
+      dataProductIds, ...(startsAt === null ? { priceDependencies } : {})
     });
     if (!requiredRoutes) {
       requiredRoutes = Object.keys(artifacts);
@@ -43,4 +59,18 @@ export async function buildStorefrontRelease(document, job, changes, { root, scr
     }
   }
   return { routes, requiredRoutes, complete: selection === null, priceWindows };
+}
+
+function changedPricesAtBoundaries(document, baseline, windows) {
+  const changed = new Map();
+  if (!windows.length) return changed;
+  const products = document.catalog.products;
+  let before = storeEngine.applyProducts(products, document.store, baseline);
+  for (const startsAt of windows) {
+    const after = storeEngine.applyProducts(products, document.store, startsAt);
+    changed.set(startsAt, after.filter(({ price, oldPrice }, index) => price !== before[index].price || oldPrice !== before[index].oldPrice)
+      .map(product => product.id));
+    before = after;
+  }
+  return changed;
 }

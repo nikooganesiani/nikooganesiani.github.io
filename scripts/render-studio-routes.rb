@@ -156,6 +156,8 @@ inventory = by_route.map do |route, document|
 end
 
 payload = site.site_payload
+price_products = plan.fetch("price_products", []).to_set
+inventory_by_route = inventory.to_h { |entry| [entry.fetch("route"), entry] } unless price_products.empty?
 Jekyll::Hooks.trigger :site, :pre_render, site, payload
 requested.each do |route|
   document = by_route.fetch(route)
@@ -165,6 +167,12 @@ requested.each do |route|
     document.trigger_hooks(:post_render)
   end
   target = document.destination(site.dest)
+  if inventory_by_route && target.end_with?(".html") && document.respond_to?(:renderer)
+    ids = document.output.scan(/\bdata-product-id="([a-zA-Z0-9_-]+)"/).flatten
+    ids << document.data["product_id"]
+    selected_ids = ids.select { |id| price_products.include?(id) }.uniq
+    inventory_by_route.fetch(route)["priceProducts"] = selected_ids unless selected_ids.empty?
+  end
   if plan["compressed_html"] && target.end_with?(".html") && document.respond_to?(:renderer)
     FileUtils.mkdir_p(File.dirname(target))
     File.binwrite(target + ".gz", compress_storefront_html(document.output, route))

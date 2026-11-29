@@ -99,6 +99,7 @@ export function storefrontRoutePlan(document, changes) {
       removed.add(currentOfferPath(id));
     }
     const oldProduct = before?.kind === 'product' ? before.content?.value : undefined;
+    if (after.kind === 'product') routes.add('/llms-full.txt');
     if (oldProduct) addMembership(oldProduct);
     if (after.kind === 'translation' || before?.position !== after.position || blogProduct(oldProduct) !== blogProduct(activeProduct)) {
       for (const article of articles) {
