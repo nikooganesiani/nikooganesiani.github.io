@@ -256,7 +256,9 @@ export function createBlogEditor({ state, markDirty, toast, confirmMessage, stud
           ${locked ? ' · ' + l('Адрес закреплён после первой публикации.') : ''}</p>
         </div>
       </div>
-      <p class="blog-callout">${l('Статус «Для сайта» включает статью в следующую публикацию Studio. Чтобы обновить страницы и sitemap, запустите сборку магазина.')}</p>
+      <p class="blog-callout">${l(state.session.storage === 'postgres'
+        ? 'Статус «Для сайта» включает статью в следующую публикацию Studio.'
+        : 'Статус «Для сайта» включает статью в следующую публикацию Studio. Чтобы обновить страницы и sitemap, запустите сборку магазина.')}</p>
     </section>`;
   }
 
@@ -572,7 +574,10 @@ export function createBlogEditor({ state, markDirty, toast, confirmMessage, stud
       return;
     }
     if (action === 'delete') {
-      if (!await confirmMessage(t('Удалить статью?'), t('Статья будет удалена из черновика. Опубликованная страница исчезнет после публикации и сборки сайта.'), t('Удалить'))) return;
+      const note = state.session.storage === 'postgres'
+        ? 'Статья будет удалена из черновика. Её страница исчезнет с сайта после публикации.'
+        : 'Статья будет удалена из черновика. Опубликованная страница исчезнет после публикации и сборки сайта.';
+      if (!await confirmMessage(t('Удалить статью?'), t(note), t('Удалить'))) return;
       state.document.blog = articles().filter(item => item.id !== selected);
       editorFocus = selected;
       markDirty(); location.hash = 'blog'; return;

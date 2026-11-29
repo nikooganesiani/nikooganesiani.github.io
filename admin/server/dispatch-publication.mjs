@@ -14,7 +14,9 @@ export function publicationDispatcher({ repository, reference, token, environmen
           Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json',
           'Content-Type': 'application/json', 'X-GitHub-Api-Version': '2026-03-10', 'User-Agent': 'ENKA-Studio'
         },
-        body: JSON.stringify({ ref: reference, inputs: { target: environment === 'production' ? 'production' : 'staging' } }),
+        body: JSON.stringify({ ref: reference, inputs: {
+          target: environment === 'production' ? 'production' : 'staging', template_version: job.template_version
+        } }),
         signal: AbortSignal.timeout(8000), redirect: 'error'
       });
       if (!response.ok) throw rejected();

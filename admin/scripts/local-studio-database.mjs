@@ -23,7 +23,7 @@ const argumentsByRpc = {
     'p_id', 'p_draft_revision', 'p_template_version', 'p_parent_release_id', 'p_parent_etag', 'p_requested_by'
   ],
   enka_studio_publication: ['p_id'],
-  enka_studio_claim_publication: [],
+  enka_studio_claim_publication: ['p_template_version'],
   enka_studio_renew_publication: ['p_id', 'p_lease_id'],
   enka_studio_checkpoint_publication: ['p_id', 'p_lease_id', 'p_stage', 'p_result']
 };
@@ -35,8 +35,8 @@ export async function localStudioDatabase(erpDirectory, { operational = false } 
   const { pgcrypto } = loadERPDependency('@electric-sql/pglite/contrib/pgcrypto');
   const migrationDirectory = resolve(erpDirectory, 'supabase/migrations');
   const allMigrations = (await readdir(migrationDirectory)).filter(file => file.endsWith('.sql')).sort();
-  const studioMigrations = allMigrations.filter(file => /^\d{14}_enka_studio_(?:drafts|publication_jobs|search|legacy_history|product_versions|product_directory|product_scope|publication_review|storefront_listing)\.sql$/.test(file));
-  if (studioMigrations.length !== 9) throw new Error('Missing a Studio migration');
+  const studioMigrations = allMigrations.filter(file => /^\d{14}_enka_studio_(?:drafts|publication_jobs|search|legacy_history|product_versions|product_directory|product_scope|publication_review|storefront_listing|template_claim)\.sql$/.test(file));
+  if (studioMigrations.length !== 10) throw new Error('Missing a Studio migration');
   const migrations = operational ? allMigrations.filter(file => file !== '20261106145347_enka_telegram_schedule.sql') : studioMigrations;
   const db = await PGlite.create({ extensions: { pg_trgm, ...(operational ? { pgcrypto } : {}) } });
   try {
@@ -60,7 +60,7 @@ export async function localStudioDatabase(erpDirectory, { operational = false } 
   }
   const call = async (name, args) => {
     if (!Object.hasOwn(argumentsByRpc, name)) throw new Error('Unknown Studio RPC');
-    const keys = argumentsByRpc[name];
+    const keys = name === 'enka_studio_claim_publication' && !Object.hasOwn(args, 'p_template_version') ? [] : argumentsByRpc[name];
     const values = keys.map(key => ['p_changes', 'p_cards', 'p_document', 'p_entries', 'p_ids', 'p_filters'].includes(key) ? JSON.stringify(args[key]) : (args[key] ?? null));
     const params = values.map((_, index) => '$' + (index + 1)).join(', ');
     return (await db.query(`select public.${name}(${params}) as result`, values)).rows[0].result;

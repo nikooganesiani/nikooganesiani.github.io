@@ -8,9 +8,9 @@ import {
 } from '../../workers/storefront/release-storage.mjs';
 
 export async function runStorefrontPublication({
-  repository, bucket, build, getCachedSnapshot, cacheSnapshot, linkErpSkus = false, indexSearch = false, environment
+  repository, bucket, build, getCachedSnapshot, cacheSnapshot, linkErpSkus = false, indexSearch = false, environment, templateVersion
 }) {
-  let job = await repository.claimPublication();
+  let job = await repository.claimPublication(templateVersion);
   if (!job) return null;
   const expected = job.parent_release_id ? { id: job.parent_release_id, etag: job.parent_etag } : null;
   const renew = async () => {

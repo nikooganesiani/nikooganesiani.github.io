@@ -22,13 +22,19 @@ test('Publication dispatch can restart an expired build without interrupting an 
   let requests = 0;
   const dispatch = publicationDispatcher(
     { repository: 'test/storefront', reference: 'release', token: 'fixture', environment: 'staging' },
-    async () => { requests++; return new Response(null, { status: 204 }); }
+    async (_url, request) => {
+      assert.deepEqual(JSON.parse(request.body), {
+        ref: 'release', inputs: { target: 'staging', template_version: 'queued-template' }
+      });
+      requests++;
+      return new Response(null, { status: 204 });
+    }
   );
   await dispatch({ stage: 'building', lease_until: '2100-01-01T00:00:00Z' });
   await dispatch({ stage: 'published', lease_until: '2000-01-01T00:00:00Z' });
   assert.equal(requests, 0);
-  await dispatch({ stage: 'building', lease_until: '2000-01-01T00:00:00Z' });
-  await dispatch({ stage: 'prepared', lease_until: '2000-01-01T00:00:00Z' });
+  await dispatch({ stage: 'building', lease_until: '2000-01-01T00:00:00Z', template_version: 'queued-template' });
+  await dispatch({ stage: 'prepared', lease_until: '2000-01-01T00:00:00Z', template_version: 'queued-template' });
   assert.equal(requests, 2);
 });
 

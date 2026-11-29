@@ -8,13 +8,17 @@ on:
         type: choice
         options: [staging, production]
         required: true
+      template_version:
+        description: Commit used to prepare the queued release
+        type: string
+        required: true
 
 permissions:
   contents: read
 
 concurrency:
   group: studio-publication-${{ inputs.target }}
-  cancel-in-progress: false
+  queue: max
 
 jobs:
   publish:
@@ -22,7 +26,27 @@ jobs:
     runs-on: ubuntu-latest
     environment: studio-${{ inputs.target }}
     steps:
+      - name: Validate template version
+        env:
+          TEMPLATE_VERSION: ${{ inputs.template_version }}
+        run: |
+          if [[ ! "$TEMPLATE_VERSION" =~ ^[0-9a-f]{40}$ ]]; then
+            echo 'Expected a full commit SHA'
+            exit 1
+          fi
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check out the queued template version
+        env:
+          TEMPLATE_VERSION: ${{ inputs.template_version }}
+        run: |
+          if ! git merge-base --is-ancestor "$TEMPLATE_VERSION" "$GITHUB_SHA"; then
+            echo 'The queued template commit is outside the workflow branch history'
+            exit 1
+          fi
+          git checkout --detach "$TEMPLATE_VERSION"
       - uses: actions/setup-node@v6
         with:
           node-version: '22'
@@ -40,7 +64,7 @@ jobs:
         env:
           JEKYLL_ENV: production
           STOREFRONT_TARGET: ${{ inputs.target }}
-          STOREFRONT_TEMPLATE_VERSION: ${{ github.sha }}
+          STOREFRONT_TEMPLATE_VERSION: ${{ inputs.template_version }}
           STUDIO_BRIDGE_URL: ${{ vars.STUDIO_BRIDGE_URL }}
           STUDIO_BRIDGE_SECRET: ${{ secrets.STUDIO_BRIDGE_SECRET }}
           STOREFRONT_R2_ENDPOINT: ${{ vars.STOREFRONT_R2_ENDPOINT }}

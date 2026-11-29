@@ -40,6 +40,7 @@ try {
     bucket,
     indexSearch,
     environment: env.STOREFRONT_TARGET,
+    templateVersion: env.STOREFRONT_TEMPLATE_VERSION,
     linkErpSkus: env.STOREFRONT_LINK_ERP_SKUS === 'true',
     build(document, pending, changes) {
       if (pending.template_version !== env.STOREFRONT_TEMPLATE_VERSION) {

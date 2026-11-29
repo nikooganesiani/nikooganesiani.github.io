@@ -2,6 +2,7 @@
 // All mutations go through the authenticated admin Writer; this Worker is read-only.
 import { readPublishedCatalog } from './server/published.mjs';
 import { stockOf, priceOf } from './public/model.js';
+import { serveStorefrontRelease } from '../workers/storefront/release-reader.mjs';
 
 const xml = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[char]);
 export function feed(catalog, site) {
@@ -17,13 +18,19 @@ export function feed(catalog, site) {
   return `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:g="http://base.google.com/ns/1.0"><channel><title>ENKA Electronics</title><link>${xml(site)}</link><description>ENKA product feed</description>${items}</channel></rss>`;
 }
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, context) {
     const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'public, max-age=30' };
     if (request.method === 'OPTIONS') return new Response(null, { headers });
     if (!['GET', 'HEAD'].includes(request.method)) return Response.json({ error: 'Изменение каталога перенесено в новую защищённую админку.' }, { status: 405, headers: { ...headers, Allow: 'GET, HEAD, OPTIONS' } });
     const url = new URL(request.url);
     if (!['/catalog', '/v1/feed.xml'].includes(url.pathname)) return Response.json({ error: 'Not Found' }, { status: 404, headers });
     try {
+      if (env.STOREFRONT_RELEASES) {
+        const response = await serveStorefrontRelease(request, env.STOREFRONT_RELEASES, {
+          cache: globalThis.caches?.default, waitUntil: context && (operation => context.waitUntil(operation))
+        });
+        if (response) return response;
+      }
       const locale = ['ru', 'en'].includes(url.searchParams.get('lang')) ? url.searchParams.get('lang') : 'ka';
       const includeBlog = url.pathname === '/catalog' && url.searchParams.get('include') === 'blog';
       const catalog = await readPublishedCatalog(key => env.CATALOG_KV.get(key, { type: 'json' }), locale, undefined, includeBlog);

@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildStorefrontInWorker } from '../server/build-storefront-worker.mjs';
 import { publicationDispatcher } from '../server/dispatch-publication.mjs';
+import publicCatalog from '../catalog-api-v2.mjs';
 import { PostgresStudioService } from '../server/postgres-studio-service.mjs';
 import { renderStorefrontRelease } from '../server/render-storefront-release.mjs';
 import { runStorefrontPublication } from '../server/run-storefront-publication.mjs';
@@ -70,10 +71,15 @@ try {
   const snapshot = await repository.snapshot(imported.revision);
   const bucket = await miniflare.getR2Bucket('STOREFRONT_RELEASES');
   const request = route => miniflare.dispatchFetch('https://storefront.example' + route);
+  const catalogRequest = route => publicCatalog.fetch(new Request('https://api.enkaelectronics.com.ge' + route), {
+    STOREFRONT_RELEASES: bucket,
+    CATALOG_KV: { get: async key => key === 'catalog' ? initialDocument.catalog : null }
+  });
+  assert.equal((await (await catalogRequest('/catalog')).json()).products.length, initialDocument.catalog.products.length);
   let dispatches = 0;
   const dispatch = publicationDispatcher({ repository: 'test/storefront', reference: 'rehearsal', token: 'fixture', environment: 'staging' }, async (url, request) => {
     assert.equal(url, 'https://api.github.com/repos/test/storefront/actions/workflows/publish-storefront.yml/dispatches');
-    assert.deepEqual(JSON.parse(request.body), { ref: 'rehearsal', inputs: { target: 'staging' } });
+    assert.deepEqual(JSON.parse(request.body), { ref: 'rehearsal', inputs: { target: 'staging', template_version: 'rehearsal' } });
     return new Response(null, { status: ++dispatches === 1 ? 503 : 204 });
   });
   const service = new PostgresStudioService(repository, bucket, {
@@ -91,7 +97,7 @@ try {
   const timestamp = '2026-11-29T00:00:00.000Z';
   const baseline = await renderStorefrontRelease({
     document: initialDocument, root, destination: await mkdtemp(join(scratch, 'baseline-')), id: 'baseline',
-    revision: imported.revision, now: Date.parse(timestamp), routes: ['/', '/404.html'], offerSecret
+    revision: imported.revision, now: Date.parse(timestamp), routes: ['/', '/404.html'], offerSecret, includePublicData: true
   });
   const initialRoutes = Object.fromEntries(Object.entries(baseline).map(([route, artifact]) => [route, [{ startsAt: null, ...artifact }]]));
   await prepareStorefrontRelease(bucket, {
@@ -118,7 +124,7 @@ try {
   assert.equal((await request(productRoute)).status, 404);
   let next;
   const completed = await runStorefrontPublication({
-    repository, bucket, indexSearch: true,
+    repository, bucket, indexSearch: true, templateVersion: 'rehearsal',
     getCachedSnapshot: async id => id === 'baseline' ? snapshot : null,
     build: async (document, job, changes) => {
       assert(changes && changes.length === 4, 'The usual edit must read only changed entities from PostgreSQL');
@@ -131,6 +137,14 @@ try {
   assert.equal((await repository.publication(publicationId)).stage, 'published');
   const published = await readActiveRelease(bucket);
   assert.equal(published.id, publicationId);
+  for (const locale of ['ka', 'ru', 'en']) {
+    const catalog = await catalogRequest('/catalog?lang=' + locale);
+    assert.equal(catalog.headers.get('X-Enka-Publication'), publicationId);
+    assert.equal(String((await catalog.json()).products.find(item => item.id === productId)?.price), '119');
+    const feed = await catalogRequest('/v1/feed.xml?lang=' + locale);
+    assert.equal(feed.headers.get('X-Enka-Publication'), publicationId);
+    assert.match(await feed.text(), new RegExp('<g:id>' + productId + '</g:id>'));
+  }
 
   for (const locale of ['', '/ru', '/en']) {
     const page = await request(locale + productRoute);
@@ -208,6 +222,10 @@ try {
   assert.equal(restored.id, 'baseline');
   assert.equal((await request(productRoute)).status, 404);
   assert.equal((await studio('/api/catalog')).publishedRevision, imported.revision);
+  const restoredFeed = await catalogRequest('/v1/feed.xml');
+  assert.equal(restoredFeed.status, 200);
+  assert.equal(restoredFeed.headers.get('X-Enka-Publication'), 'baseline');
+  assert.doesNotMatch(await restoredFeed.text(), new RegExp('<g:id>' + productId + '</g:id>'));
 
   const nextTemplate = await repository.enqueuePublication({
     id: crypto.randomUUID(), revision: imported.revision, active: restored, editor, templateVersion: 'next-template'

@@ -93,8 +93,8 @@ export class StudioRepository {
     return this.call('enka_studio_publication_review', { p_published_revision: publishedRevision });
   }
 
-  claimPublication() {
-    return this.call('enka_studio_claim_publication', {});
+  claimPublication(templateVersion) {
+    return this.call('enka_studio_claim_publication', templateVersion ? { p_template_version: templateVersion } : {});
   }
 
   renewPublication(job) {
