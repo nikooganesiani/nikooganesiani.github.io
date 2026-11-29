@@ -40,10 +40,10 @@ export async function storefrontProductPageArtifact(bodyPath, source) {
   parts.push(markup.slice(start));
   const shelves = references.map(([, path]) => path);
   const { body, lengths } = pack(parts);
-  const target = bodyPath + '.parts';
-  await writeFile(target, body);
+  // The render directory is private to this publication. Keep one copy of each page on disk.
+  await writeFile(bodyPath, body);
   return {
-    bodyPath: target, hash: createHash('sha256').update(body).digest('hex'), encoding: 'gzip', contentType: html,
+    bodyPath, hash: createHash('sha256').update(body).digest('hex'), encoding: 'gzip', contentType: html,
     pageSections: { lengths, shelves }
   };
 }
