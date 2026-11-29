@@ -122,7 +122,12 @@ async function busy(message, operation) {
   try { return await operation(); }
   catch (error) {
     const dispatchStatus = error.details?.dispatch;
-    const message = Number.isInteger(dispatchStatus) ? `${t(error.message)} (GitHub HTTP ${dispatchStatus})` : error.message;
+    const reason = Number.isInteger(dispatchStatus) ? `GitHub HTTP ${dispatchStatus}` : {
+      configuration: t('Запуск издателя не настроен.'),
+      timeout: t('GitHub не ответил вовремя.'),
+      network: t('Не удалось связаться с GitHub.')
+    }[dispatchStatus];
+    const message = reason ? `${t(error.message)} ${reason}` : error.message;
     toast(message, true);
     if (error.status === 409) showAlert(error.message);
     throw error;
