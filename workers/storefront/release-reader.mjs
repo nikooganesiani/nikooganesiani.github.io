@@ -1,6 +1,6 @@
 import { readActiveRelease, readReleaseManifest, readReleaseObject, shardFor } from './release-storage.mjs';
 import { categoryBrowseRequest } from './category-browse.mjs';
-import { privateShelfPath, productShelfSlice, sliceGzipMembers, streamGzipMembers } from './product-shelf-html.mjs';
+import { decodeGzipMembers, privateShelfPath, productShelfSlice, sliceGzipMembers } from './product-shelf-html.mjs';
 
 export function storefrontRouteKey(url) {
   if (url.pathname === '/catalog' || url.pathname === '/catalog/') {
@@ -57,7 +57,7 @@ function acceptsGzip(header) {
   return encodings.get('gzip') ?? encodings.get('*') ?? false;
 }
 
-async function readProductPage(artifact, shelves, readObject, gzip) {
+async function readProductPage(artifact, shelves, readObject) {
   const loaded = new Map();
   const readBytes = hash => {
     if (!loaded.has(hash)) loaded.set(hash, readObject(hash).then(async object => new Uint8Array(await object.arrayBuffer())));
@@ -72,7 +72,7 @@ async function readProductPage(artifact, shelves, readObject, gzip) {
     })
   ]);
   const parts = sliceGzipMembers(body, artifact.pageSections.lengths);
-  return streamGzipMembers(parts.flatMap((part, index) => index < shared.length ? [part, shared[index]] : [part]), gzip);
+  return decodeGzipMembers(parts.flatMap((part, index) => index < shared.length ? [part, shared[index]] : [part]));
 }
 
 // Null indicates that the release system has no active pointer yet.
@@ -131,7 +131,9 @@ export async function serveStorefrontRelease(request, bucket, { now = Date.now()
   if (status >= 400) headers.set('Cache-Control', 'no-store');
   if (allowOriginFallback && status === 200) headers.set('Cache-Control', 'public, max-age=31536000, immutable');
   const compressed = artifact.encoding === 'gzip';
-  const gzip = compressed && acceptsGzip(request.headers.get('Accept-Encoding'));
+  // Let Cloudflare compress the assembled HTML as one stream. Its edge can
+  // truncate a sequence of already compressed gzip members when transcoding it.
+  const gzip = compressed && !artifact.pageSections && acceptsGzip(request.headers.get('Accept-Encoding'));
   if (compressed) headers.set('Vary', 'Accept-Encoding');
   if (gzip) headers.set('Content-Encoding', 'gzip');
   const shelves = artifact.pageSections && await Promise.all(artifact.pageSections.shelves.map(async path => {
@@ -151,7 +153,7 @@ export async function serveStorefrontRelease(request, bucket, { now = Date.now()
   if (request.method === 'HEAD') return new Response(null, { status, headers });
 
   let body;
-  if (shelves) body = await readProductPage(artifact, shelves, readObject, gzip);
+  if (shelves) body = await readProductPage(artifact, shelves, readObject);
   else {
     const object = await readObject(artifact.hash);
     body = compressed && !gzip ? object.body.pipeThrough(new DecompressionStream('gzip')) : object.body;
