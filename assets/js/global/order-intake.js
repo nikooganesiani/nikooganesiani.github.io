@@ -79,6 +79,16 @@
     return key;
   }
 
+  window.enkaOrderConflictMessage = (status, error) => {
+    if (status !== 409) return "";
+    const messages = {
+      catalog_changed: "ფასი შეიცვალა. განაახლეთ გვერდი და ხელახლა დაადასტურეთ შეკვეთა.",
+      idempotency_conflict: "შესაძლოა შეკვეთა უკვე მივიღეთ. დასაზუსტებლად დაგვირეკეთ: +995 551 17 89 90.",
+    };
+    const message = Object.hasOwn(messages, error) ? messages[error] : "";
+    return message ? window.enkaI18n?.t(message) || message : "";
+  };
+
   window.submitEnkaOrder = async function (form, data) {
     if (!window.ENKA_TURNSTILE_SITE_KEY) throw new Error("Turnstile site key is missing");
     const payload = {
@@ -88,6 +98,8 @@
     };
     const identity = await requestIdentity(payload);
     const key = pendingKey(identity);
+    // A refreshed quote remains the same pending order after a lost reply.
+    if (data.expected_price != null) payload.items[0].expected_price = data.expected_price;
     const token = await getToken(form);
     // Measurement is optional; blocked analytics must never prevent placing an order.
     let measurement;

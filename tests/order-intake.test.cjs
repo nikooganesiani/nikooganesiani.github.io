@@ -13,7 +13,9 @@ function browser(snapshot) {
     document: { createElement: () => ({ remove() {} }) },
     fetch: async (url, options) => { requests.push({ url, options }); return Response.json(accept ? { id: 'order', order_no: 1 } : { error: 'retry' }, { status: accept ? 200 : 503 }); } };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../assets/js/global/order-intake.js'), 'utf8'), context);
-  return { requests, submit: () => window.submitEnkaOrder({ append() {} }, { name: ' Test ', phone: '+995555000000', product_id: 'product' }), accept() { accept = true; } };
+  return { requests, submit: (expected_price) => window.submitEnkaOrder({ append() {} }, {
+    name: ' Test ', phone: '+995555000000', product_id: 'product', expected_price,
+  }), conflictMessage: window.enkaOrderConflictMessage, accept() { accept = true; } };
 }
 test('Order proxy receives challenge and context; retries retain the order key', async () => {
   const b = browser(async () => ({ version: 1, consent: { analytics_storage: 'denied' } }));
@@ -28,4 +30,14 @@ test('Unavailable measurement never blocks the order', async () => {
   const b = browser(async () => { throw Error('blocked'); }); b.accept();
   assert.equal((await b.submit()).status, 200);
   assert.equal(JSON.parse(b.requests[0].options.body).measurement, undefined);
+});
+test('A refreshed quote carries the new price and retains the unresolved request key', async () => {
+  const b = browser(async () => undefined);
+  await b.submit(59);
+  b.accept();
+  await b.submit(60);
+  assert.deepEqual(b.requests.map(request => JSON.parse(request.options.body).items[0].expected_price), [59, 60]);
+  assert.equal(b.requests[0].options.headers['Idempotency-Key'], b.requests[1].options.headers['Idempotency-Key']);
+  assert.notEqual(b.conflictMessage(409, 'catalog_changed'), b.conflictMessage(409, 'idempotency_conflict'));
+  assert.equal(b.conflictMessage(503, 'catalog_changed'), '');
 });
