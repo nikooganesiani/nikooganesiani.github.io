@@ -69,7 +69,7 @@ document.addEventListener('DOMContentLoaded', () => {
         name, phone, product_id: product.id, expected_price: Number(product.price), offer,
       });
       const result = await response.clone().json().catch(() => null);
-      const conflict = window.enkaOrderConflictMessage(response.status, result?.error);
+      const conflict = window.enkaOrderConflictMessage?.(response.status, result?.error);
       if (conflict) { showError(conflict); return; }
       if (!response.ok || result?.ok === false || result?.success === false || result?.error) throw new Error('Order rejected');
       if (Number.isSafeInteger(result?.unit_price) && result.unit_price > 0) {
