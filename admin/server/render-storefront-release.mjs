@@ -12,6 +12,7 @@ import { categoryBrowseSize } from '../../workers/storefront/category-browse.mjs
 import { categoryBrowseGroups } from './category-browse-plan.mjs';
 import { productShelfGroups, storefrontShelfPlan } from './product-shelf-plan.mjs';
 import { prepareShelfFiles, shelfBundleArtifact, storefrontProductPageArtifact } from './storefront-shelf-artifacts.mjs';
+import storefrontUrls from '../../scripts/storefront-urls.cjs';
 
 const require = createRequire(import.meta.url);
 const { generatePages } = require('../../generate_pages.js');
@@ -36,7 +37,7 @@ export function storefrontProductIds(routes) {
 }
 
 export async function renderStorefrontRelease({
-  document, id, revision, now = Date.now(), root, destination, routes, site = 'https://enkaelectronics.com.ge',
+  document, id, revision, now = Date.now(), root, destination, routes, site = storefrontUrls.siteOrigin,
   ruby = 'ruby', includePublicData = true, offerSecret, indexSearch = false, compressedHtml = false,
   dataProductIds = storefrontProductIds(routes), priceDependencies, sharedProductShelves = false, selectShelf
 }) {
@@ -65,7 +66,7 @@ export async function renderStorefrontRelease({
     JSON.parse(await readFile(join(root, '_data/popular_items.json'), 'utf8'))) : [];
   const shelfFiles = prepareShelfFiles(selectShelf ? sharedShelves.filter(selectShelf) : sharedShelves);
   await writeFile(routePlan, JSON.stringify({
-    routes, inventory: inventoryFile, compressed_html: compressedHtml, products: productsFile,
+    routes, site, inventory: inventoryFile, compressed_html: compressedHtml, products: productsFile,
     ...(priceDependencies?.size ? { price_products: [...priceDependencies.keys()] } : {}),
     category_browse: Object.fromEntries(categoryBrowseGroups(catalogs.ka.products)), browse_size: categoryBrowseSize,
     related_categories: Object.fromEntries(shelves.byCategory), related_subcategories: Object.fromEntries(shelves.bySubcategory),

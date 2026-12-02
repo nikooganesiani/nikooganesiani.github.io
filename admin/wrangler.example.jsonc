@@ -12,7 +12,7 @@
     "ACCESS_TEAM_DOMAIN": "https://YOUR-TEAM.cloudflareaccess.com",
     "ACCESS_AUD": "REPLACE_WITH_STAGING_ACCESS_AUD",
     "PUBLIC_IMAGES_BASE": "",
-    "STOREFRONT_BASE": "https://enkaelectronics.com.ge",
+    "STOREFRONT_BASE": "https://enkashop.ge",
     "ALLOW_PRODUCTION_PUBLISH": "false"
   },
   "kv_namespaces": [{ "binding": "CATALOG_KV", "id": "00000000000000000000000000000000" }],

@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const tf = require('../assets/vendor/photo-search/tf.min.js');
+const { imageBuildUrl } = require('./storefront-build-origins.cjs');
 
 async function buildPhotoIndex(products, sharp) {
   const output = path.resolve(__dirname, '../assets/data/photo-search-index.json');
@@ -23,7 +24,7 @@ async function buildPhotoIndex(products, sharp) {
     let vector = cache.get(image);
     if (!vector) {
       if (!model) { await tf.setBackend('cpu'); model = await sandbox.mobilenet.load({ version: 2, alpha: 1.0 }); }
-      const response = await fetch(image, { signal: AbortSignal.timeout(20000) });
+      const response = await fetch(imageBuildUrl(image), { signal: AbortSignal.timeout(20000) });
       if (!response.ok) throw Error('Photo index: image HTTP '+response.status+' for '+product.id);
       const buffer = Buffer.from(await response.arrayBuffer());
       const pixels = await sharp(buffer).rotate().resize(224, 224, { fit: 'contain', background: '#fff' }).flatten({ background: '#fff' }).removeAlpha().raw().toBuffer();

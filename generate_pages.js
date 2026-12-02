@@ -4,6 +4,7 @@ const { buildLocalizations } = require('./scripts/build-localizations.cjs');
 const { buildStoreContent } = require('./scripts/build-store-content.cjs');
 const { buildBlog } = require('./scripts/build-blog.cjs');
 const { buildStorefrontLocales, fetchPublishedCatalog } = require('./scripts/build-storefront-locales.cjs');
+const { siteOrigin, migrateStorefrontUrls } = require('./scripts/storefront-urls.cjs');
 require('./admin/public/card-images.js');
 
 function parsePrice(value) {
@@ -21,7 +22,7 @@ function normalizeStock(value) {
 function normalizeMedia(value) {
   if (typeof value !== 'string' || !value.trim()) return null;
   try {
-    const url = new URL(value, 'https://enkaelectronics.com.ge');
+    const url = new URL(value, siteOrigin);
     if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) return null;
     if (['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be', 'www.youtu.be'].includes(url.hostname)) {
       const id = url.hostname.endsWith('youtu.be') ? url.pathname.slice(1) : url.searchParams.get('v') || url.pathname.match(/^\/(?:embed|shorts)\/([^/]+)/)?.[1];
@@ -99,6 +100,10 @@ async function generatePages({ catalogFile, localeFiles = {}, catalogs, root = p
     translations = Object.fromEntries(Object.entries(localeFiles).filter(([, file]) => file)
       .map(([locale, file]) => [locale, JSON.parse(fs.readFileSync(file, 'utf8'))]));
   } else ({ data, translations } = await fetchPublishedCatalog());
+  if (!catalogs) {
+    data = migrateStorefrontUrls(data);
+    translations = migrateStorefrontUrls(translations);
+  }
   normalizeCatalog(data);
   if (data._enkaPublication?.blog && !Array.isArray(data._enkaBlog)) throw new Error('Published blog is missing. Use the blog-enabled catalog API or a published Studio export.');
   const products = await buildStoreContent(data, root, now);

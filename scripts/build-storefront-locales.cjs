@@ -1,16 +1,16 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { editCatalogProduct, hasGeorgian } = require('../assets/js/global/catalog-editorial.js');
+const { catalogBuildUrl } = require('./storefront-build-origins.cjs');
 
 const locales = ['ru', 'en'];
-const catalogURL = 'https://api.enkaelectronics.com.ge/catalog';
 const revisionsAgree = (base, localized) =>
   base._enkaPublication?.revision === localized._enkaPublication?.revision &&
   base._enkaPublication?.releaseKey === localized._enkaPublication?.releaseKey;
 
 async function fetchPublishedCatalog() {
   async function request(query) {
-    const response = await fetch(catalogURL + query, { signal: AbortSignal.timeout(20000) });
+    const response = await fetch(catalogBuildUrl + query, { signal: AbortSignal.timeout(20000) });
     if (!response.ok) throw new Error('Catalog HTTP ' + response.status + ' for ' + query);
     return response.json();
   }

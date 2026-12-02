@@ -66,7 +66,7 @@ Payload формируется из `enka.orders`, `enka.order_items` и `enka.p
 
 ## Серверный контракт
 
-`POST https://capi.enkaelectronics.com.ge/server/order-created`
+`POST https://capi.enkashop.ge/server/order-created`
 
 ```json
 {
@@ -103,7 +103,7 @@ order by start_time desc limit 10;
 ./admin/node_modules/.bin/wrangler.cmd deploy --keep-vars --config workers/capi/wrangler.jsonc
 ```
 
-Секреты `PIXEL_ID`, `FB_ACCESS_TOKEN`, `ORDER_WEBHOOK_SECRET` сохраняются. Домен — `capi.enkaelectronics.com.ge`. `legacy.mjs` — исходник рабочего Worker до доработки; новый путь не использует старое подавление покупок по IP/телефону.
+Секреты `PIXEL_ID`, `FB_ACCESS_TOKEN`, `ORDER_WEBHOOK_SECRET` сохраняются. `capi.enkashop.ge` и `capi.enkaelectronics.com.ge` привязываются к одному Worker и его Durable Objects. Прежний хост нужен до завершения переноса клиентов и очереди PostgreSQL. Управление переключением описано в [ENKA-55](../../HANDOFF-ENKA-55.md).
 
 Первая опубликованная версия с серверным входом: `65f35748-531f-4501-8efe-92aad8c1b270`. Версия до изменений: `44b0a08e-1960-44c2-a10e-5a16de0423ab`. После миграции Durable Object старый код можно восстановить новым deployment с сохранением namespace/binding; Cloudflare может ограничивать прямой rollback через миграцию. Скачанный исходник — `.local/my-meta-capi-source.txt`. Резервная копия Edge Function — `.local/supabase-intake-original/source/index.ts`.
 

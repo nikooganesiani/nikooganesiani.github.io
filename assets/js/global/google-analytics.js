@@ -4,7 +4,7 @@
   const id = tag?.dataset.measurementId || '';
   if (!/^G-[A-Z0-9]+$/.test(id)) return;
   // Keep development traffic out of the production property.
-  if (!['enkaelectronics.com.ge', 'www.enkaelectronics.com.ge'].includes(location.hostname)) return;
+  if (!['enkashop.ge', 'www.enkashop.ge', 'enkaelectronics.com.ge', 'www.enkaelectronics.com.ge'].includes(location.hostname)) return;
   window.dataLayer = window.dataLayer || [];
   const gtag = window.gtag = window.gtag || function () { window.dataLayer.push(arguments); };
   const denied = { analytics_storage: 'denied', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' };

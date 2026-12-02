@@ -213,7 +213,7 @@ try {
     assert.equal(second.status, 200);
     const body = await second.text();
     assert.match(body, /noindex,follow/);
-    assert.ok(body.includes(`rel="canonical" href="https://enkaelectronics.com.ge${categoryRoute}"`));
+    assert.ok(body.includes(`rel="canonical" href="https://enkashop.ge${categoryRoute}"`));
     const firstIds = staticCards(fallback);
     const secondIds = staticCards(body);
     assert.equal(firstIds.length, 64);

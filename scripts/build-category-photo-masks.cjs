@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const sharp = require('sharp');
+const { imageBuildUrl } = require('./storefront-build-origins.cjs');
 
 function photoKey(value) {
   let hash = 2166136261;
@@ -83,7 +84,7 @@ async function buildCategoryPhotoMasks(products, root = process.cwd()) {
           if (!imagePath.startsWith(path.resolve(root, 'img') + path.sep)) throw Error('Image outside project assets');
           bytes = fs.readFileSync(imagePath);
         }
-        else { const response = await fetch(image, { signal: AbortSignal.timeout(15000) }); if (!response.ok) throw Error(response.status); bytes = Buffer.from(await response.arrayBuffer()); }
+        else { const response = await fetch(imageBuildUrl(image), { signal: AbortSignal.timeout(15000) }); if (!response.ok) throw Error(response.status); bytes = Buffer.from(await response.arrayBuffer()); }
         const { data, info } = await sharp(bytes).rotate().resize({ width: 400, height: 400, fit: 'inside', withoutEnlargement: true }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
         // Preserve photos that already have a real transparent background.
         if (data.some((value, i) => i % 4 === 3 && value < 255)) { unmasked.add(key); continue; }

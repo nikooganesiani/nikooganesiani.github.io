@@ -8,7 +8,7 @@ import { prepareOrderOffers } from '../../workers/storefront/order-offers.mjs';
 import { activateStorefrontRelease, prepareStorefrontRelease } from '../../workers/storefront/release-storage.mjs';
 import { localStudioDatabase } from './local-studio-database.mjs';
 
-const [erpDirectory, origin = 'https://enkaelectronics.com.ge'] = process.argv.slice(2);
+const [erpDirectory, origin = 'https://enkashop.ge'] = process.argv.slice(2);
 if (!erpDirectory) throw new Error('Usage: node admin/scripts/rehearse-storefront-order.mjs <ERP checkout> [storefront origin]');
 
 const require = createRequire(import.meta.url);
@@ -44,6 +44,14 @@ try {
   for (const file of ['supabase-outbox.sql', 'supabase-connect.sql', 'supabase-measurement.sql', 'supabase-google-lead.sql']) {
     await db.exec(await readFile(new URL('../../workers/capi/' + file, import.meta.url), 'utf8'));
   }
+  const domainMigration = await readFile(new URL('../../workers/capi/supabase-storefront-domain.sql', import.meta.url), 'utf8');
+  await db.exec(domainMigration);
+  await db.exec(domainMigration);
+  const { rows: [dispatcher] } = await db.query(`
+    select pg_get_functiondef('enka.dispatch_purchases()'::regprocedure) as definition
+  `);
+  assert.ok(dispatcher.definition.includes('https://capi.enkashop.ge/server/order-created'));
+  assert.ok(!dispatcher.definition.includes('https://capi.enkaelectronics.com.ge'));
   await db.exec('update public.enka_measurement_settings set google_lead_enabled = true; set role service_role;');
   const env = {
     ENKA_WEB_INTAKE_ENABLED: 'true', ENKA_STUDIO_REQUIRE_QUOTE: 'true', ENKA_TURNSTILE_SECRET: 'fixture-turnstile',
@@ -143,7 +151,7 @@ try {
       removeItem: key => tabStorage.delete(key)
     },
     fetch: async (url, options) => {
-      assert.equal(url, 'https://capi.enkaelectronics.com.ge/orders');
+      assert.equal(url, 'https://capi.enkashop.ge/orders');
       const response = await proxyOrder(new Request(url, { ...options, headers: { ...options.headers, Origin: origin } }), {
         ORDER_WEBHOOK_SECRET: orderSecret, STOREFRONT_OFFER_SECRET: offerSecret, STOREFRONT_RELEASES: bucket
       }, (upstream, init) => intake(new Request(upstream, init)));
