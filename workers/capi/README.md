@@ -1,5 +1,15 @@
 # Meta Purchase: Cloudflare + Supabase
 
+## Переключение на подтверждённый выкуп
+
+При `META_CONFIRMED_ONLY=true` маршрут `/server/order-created` принимает заявку для GA4. Маршрут `/server/confirmed-purchase` принимает отдельно подписанное событие ERP. Он использует `confirmed_at`, полную подтверждённую сумму в GEL, включая согласованную плату за доставку, и прежний формат ID `purchase_<order_id>`. Сохраните `SERVER_PURCHASE_ONLY=true` для вкладок со старой версией сайта. Браузер продолжает отправлять `generate_lead` по прежним правилам согласия.
+
+1. До переключения прогоните Worker с отдельными хранилищами тестовой среды и `FB_TEST_EVENT_CODE`. Проверьте события по обоим маршрутам в Events Manager. В рабочем Worker убедитесь, что тестовый код отсутствует и серверный GA4 подключён.
+2. Зафиксируйте время начала переключения и включите `META_CONFIRMED_ONLY=true`. На контрольной заявке проверьте, что GA4 получает `generate_lead`. Для рабочей очереди покупки используйте процедуру внедрения ENKA-16 в ERP. [Кандидат ERP и порядок выпуска](https://github.com/EasyLim/enka-erp/pull/3)
+3. При сбое остановите отправку подтверждённых событий со стороны ERP. Сохраните `META_CONFIRMED_ONLY=true` и `SERVER_PURCHASE_ONLY=true`. Проверяйте статус по `/server/order-status` и факт появления покупки в Events Manager, учитывая возможный повтор HTTP с тем же ID.
+
+Ниже описана исходная схема, в которой Meta получала покупку при создании заявки.
+
 Google Advanced Consent Mode реализован в `assets/js/global/google-analytics.js`. Этот каталог отвечает за серверный Meta Purchase и серверный GA4 `generate_lead` для принятого заказа COD. Google sender включён в production 15 ноября 2026 после создания API secret и проверки конфигурации.
 
 Рабочее подключение включено 15 ноября 2026 года. Cloudflare Pages опубликован workflow [1086](https://github.com/nikooganesiani/nikooganesiani.github.io/actions/runs/43710399560), исходный коммит `8655f14`. Финальная версия CAPI Worker — `ab21bf42-0258-4380-b3d7-62240807ef65`, `SERVER_PURCHASE_ONLY: "true"`. Триггер Supabase включён, Cron активен; последние три запуска при проверке завершились `succeeded`. Контактные данные и секреты в репозиторий не включены.
