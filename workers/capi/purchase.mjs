@@ -32,10 +32,11 @@ async function authenticated(request, body, secret) {
 }
 
 // Accept only canonical facts supplied by the order backend, never browser prices.
-export async function purchaseEvent(order, now = Date.now()) {
+export async function purchaseEvent(order, now = Date.now(), confirmed = false) {
   if (!orderIdValid(order?.order_id)) throw Error('Invalid order_id');
-  const created = typeof order.created_at === 'string' ? Date.parse(order.created_at) : NaN;
-  if (!Number.isFinite(created) || created > now + 60000 || now - created >= WEEK) throw Error('Invalid created_at');
+  const timestamp = confirmed ? order.confirmed_at : order.created_at;
+  const occurred = typeof timestamp === 'string' ? Date.parse(timestamp) : NaN;
+  if (!Number.isFinite(occurred) || occurred > now + 60000 || now - occurred >= WEEK) throw Error(confirmed ? 'Invalid confirmed_at' : 'Invalid created_at');
   if (order.currency !== 'GEL' || typeof order.value !== 'number' || !Number.isFinite(order.value) || order.value <= 0 || order.value > 10000000) throw Error('Invalid amount');
   if (!Array.isArray(order.items) || !order.items.length || order.items.length > 100) throw Error('Invalid items');
   const contents = order.items.map(item => {
@@ -43,7 +44,11 @@ export async function purchaseEvent(order, now = Date.now()) {
     return { id: item.id, quantity: item.quantity, item_price: item.item_price };
   });
   const total = contents.reduce((sum, item) => sum + Math.round(item.item_price * 100) * item.quantity, 0);
-  if (Math.abs(total - Math.round(order.value * 100)) > 1) throw Error('Item total does not match value');
+  const delivery = confirmed ? order.delivery_charge ?? 0 : 0;
+  if (!Number.isFinite(delivery) || delivery < 0 ||
+      Math.abs(total + Math.round(delivery * 100) - Math.round(order.value * 100)) > 1) {
+    throw Error('Item total does not match value');
+  }
   const phone = typeof order.phone === 'string' ? order.phone.replace(/[\s()+-]/g, '') : '';
   if (!/^9955\d{8}$/.test(phone)) throw Error('Invalid phone');
   const ph = hex(await crypto.subtle.digest('SHA-256', encoder.encode(phone)));
@@ -66,7 +71,7 @@ export async function purchaseEvent(order, now = Date.now()) {
   }
   return {
     event_name: 'Purchase', event_id: 'purchase_' + order.order_id,
-    event_time: Math.floor(created / 1000), action_source: 'website',
+    event_time: Math.floor(occurred / 1000), action_source: 'website',
     event_source_url: sourceUrl,
     user_data: userData,
     custom_data: { order_id: order.order_id, currency: 'GEL', value: order.value,
@@ -77,34 +82,47 @@ export async function purchaseEvent(order, now = Date.now()) {
 
 export async function acceptOrderRequest(request, env) {
   const path = new URL(request.url).pathname;
-  if (!['/server/order-created', '/server/order-status'].includes(path)) return json({ error: 'Not found' }, 404);
+  if (!['/server/order-created', '/server/confirmed-purchase', '/server/order-status'].includes(path)) return json({ error: 'Not found' }, 404);
   if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
-  if (!env.ORDER_WEBHOOK_SECRET || !env.PURCHASE_DELIVERY || !env.FB_ACCESS_TOKEN || !env.PIXEL_ID) return json({ error: 'Server delivery is not configured' }, 503);
+  const confirmedOnly = env.META_CONFIRMED_ONLY === 'true';
+  const confirmed = path === '/server/confirmed-purchase';
+  const leadOnly = confirmedOnly && path === '/server/order-created';
+  if (!env.ORDER_WEBHOOK_SECRET || (confirmed && !confirmedOnly)
+      || (!leadOnly && (!env.PURCHASE_DELIVERY || !env.FB_ACCESS_TOKEN || !env.PIXEL_ID))) {
+    return json({ error: 'Server delivery is not configured' }, 503);
+  }
   let body;
   try { body = await readBody(request); } catch { return json({ error: 'Invalid body' }, 400); }
   if (!await authenticated(request, body, env.ORDER_WEBHOOK_SECRET)) return json({ error: 'Unauthorized' }, 401);
   let order;
   try { order = JSON.parse(body); } catch { return json({ error: 'Invalid JSON' }, 400); }
   if (!orderIdValid(order?.order_id)) return json({ error: 'Invalid order_id' }, 400);
-  const stub = env.PURCHASE_DELIVERY.get(env.PURCHASE_DELIVERY.idFromName(order.order_id));
+  const stub = leadOnly ? null : env.PURCHASE_DELIVERY.get(env.PURCHASE_DELIVERY.idFromName(order.order_id));
   if (path === '/server/order-status') {
     const response = await stub.fetch('https://delivery/status');
-    if (!env.GOOGLE_LEAD_DELIVERY || !response.ok) return response;
+    if (!env.GOOGLE_LEAD_DELIVERY || (!confirmedOnly && !response.ok)) return response;
     const google = env.GOOGLE_LEAD_DELIVERY.get(env.GOOGLE_LEAD_DELIVERY.idFromName(order.order_id));
     const status = await google.fetch('https://google/status');
+    if (!response.ok && !status.ok) return response;
     return json({ ...await response.json(), google: status.ok ? await status.json() : null });
   }
   let event;
-  try { event = await purchaseEvent(order); } catch (error) { return json({ error: error.message }, 400); }
+  if (!leadOnly) {
+    try { event = await purchaseEvent(order, Date.now(), confirmed); } catch (error) { return json({ error: error.message }, 400); }
+  }
   // Await durable storage before acknowledging to the backend outbox.
   try {
-    if (order.google_delivery === 'server') {
+    if (!confirmed && order.google_delivery === 'server') {
       if (!env.GA4_API_SECRET || !env.GOOGLE_LEAD_DELIVERY || !/^G-[A-Z0-9]+$/.test(env.GA4_MEASUREMENT_ID || '')) return json({ error: 'Google delivery is not configured' }, 503);
       const google = env.GOOGLE_LEAD_DELIVERY.get(env.GOOGLE_LEAD_DELIVERY.idFromName(order.order_id));
       const stored = await google.fetch('https://google/enqueue', { method: 'POST', body: JSON.stringify(googleLead(order)) });
       if (!stored.ok) return json({ error: 'Google delivery storage unavailable' }, 503);
     }
-    return await stub.fetch('https://delivery/enqueue', { method: 'POST', body: JSON.stringify(event) });
+    if (leadOnly) return json({ ok: true, event_id: 'purchase_' + order.order_id, state: 'lead_only' }, 202);
+    return await stub.fetch('https://delivery/enqueue', {
+      method: 'POST',
+      body: JSON.stringify(confirmed ? { ...event, enka_confirmed: true } : event),
+    });
   } catch { return json({ error: 'Delivery storage unavailable; retry this order_id' }, 503); }
 }
 
@@ -115,12 +133,12 @@ export class PurchaseDelivery {
       const job = await this.ctx.storage.get('job');
       return job ? json({ event_id: job.event_id, state: job.state, attempts: job.attempts, last_error: job.last_error }) : json({ error: 'Not found' }, 404);
     }
-    const event = await request.json();
+    const { enka_confirmed: confirmed = false, ...event } = await request.json();
     let duplicate = false;
     const job = await this.ctx.storage.transaction(async txn => {
       const existing = await txn.get('job');
       if (existing) { duplicate = true; return existing; }
-      const job = { event_id: event.event_id, state: 'pending', attempts: 0, event, expires_at: event.event_time * 1000 + WEEK };
+      const job = { event_id: event.event_id, state: 'pending', attempts: 0, event, confirmed, expires_at: event.event_time * 1000 + WEEK };
       await txn.put('job', job);
       await txn.setAlarm(Date.now() + 1000);
       return job;
@@ -131,6 +149,9 @@ export class PurchaseDelivery {
     const job = await this.ctx.storage.get('job');
     if (!job) return;
     if (job.state !== 'pending') { await this.ctx.storage.deleteAll(); return; }
+    if (this.env.META_CONFIRMED_ONLY === 'true' && !job.confirmed) {
+      return this.finish(job, 'failed', 'unconfirmed_legacy_event');
+    }
     if (Date.now() >= job.expires_at) return this.finish(job, 'failed', 'event_expired');
     job.attempts++;
     // Persist a recovery alarm before network I/O, including process interruption.

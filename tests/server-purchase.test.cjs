@@ -99,3 +99,63 @@ test('Backend signer interoperates with Worker verification', async () => {
   assert.equal((await mod.acceptOrderRequest(request, b.env)).status, 202);
 });
 
+test('After cutover, accepted applications only enqueue GA4 and settled orders enqueue Meta once', async t => {
+  const mod = await load(), b = backend(mod);
+  b.env.META_CONFIRMED_ONLY = 'true';
+  b.env.GA4_API_SECRET = 'google-test';
+  b.env.GA4_MEASUREMENT_ID = 'G-TEST';
+  let leads = 0;
+  b.env.GOOGLE_LEAD_DELIVERY = {
+    idFromName: id => id,
+    get: () => ({ fetch: async () => { leads++; return Response.json({ ok: true }); } }),
+  };
+  const lead = {
+    ...order(),
+    google_delivery: 'server',
+    measurement: {
+      version: 1,
+      google_server_capable: true,
+      consent: { analytics_storage: 'granted', ad_user_data: 'granted' },
+      google: { client_id: '123.456', session_id: '1234567890' },
+    },
+  };
+  const leadAck = await mod.acceptOrderRequest(signed(lead), b.env);
+  assert.equal(leadAck.status, 202);
+  assert.equal((await leadAck.json()).state, 'lead_only');
+  assert.equal(leads, 1);
+  assert.equal(b.objects.size, 0);
+
+  const confirmed = {
+    ...lead, value: 95, delivery_charge: 6,
+    created_at: new Date(Date.now() - 10 * 86400000).toISOString(),
+    confirmed_at: new Date().toISOString(),
+  };
+  const send = payload => mod.acceptOrderRequest(signed(payload, 'test-secret', '/server/confirmed-purchase'), b.env);
+  assert.equal((await send({ ...confirmed, confirmed_at: null })).status, 400);
+  assert.equal((await send(confirmed)).status, 202);
+  assert.equal((await send(confirmed)).status, 200);
+  assert.equal(leads, 1);
+  const job = b.objects.get('order-1');
+  t.mock.method(globalThis, 'fetch', async (_url, options) => {
+    const sent = JSON.parse(options.body).data[0];
+    assert.equal(sent.event_id, 'purchase_order-1');
+    assert.equal(sent.event_time, Math.floor(Date.parse(confirmed.confirmed_at) / 1000));
+    assert.equal(sent.custom_data.value, 95);
+    assert.equal(sent.enka_confirmed, undefined);
+    return Response.json({ events_received: 1 });
+  });
+  await job.object.alarm();
+  assert.equal(job.storage.data.get('job').state, 'delivered');
+});
+
+test('An already queued pre-cutover lead is not emitted as a purchase after the switch', async t => {
+  const mod = await load(), b = backend(mod);
+  assert.equal((await mod.acceptOrderRequest(signed(order()), b.env)).status, 202);
+  const job = b.objects.get('order-1');
+  b.env.META_CONFIRMED_ONLY = 'true';
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ events_received: 1 }));
+  await job.object.alarm();
+  assert.equal(fetch.mock.calls.length, 0);
+  assert.equal(job.storage.data.get('job').last_error, 'unconfirmed_legacy_event');
+});
+
