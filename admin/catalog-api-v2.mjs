@@ -3,6 +3,7 @@
 import { readPublishedCatalog } from './server/published.mjs';
 import { stockOf, priceOf } from './public/model.js';
 import { serveStorefrontRelease } from '../workers/storefront/release-reader.mjs';
+import storefrontUrls from '../scripts/storefront-urls.cjs';
 
 const xml = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[char]);
 export function feed(catalog, site) {
@@ -33,10 +34,11 @@ export default {
       }
       const locale = ['ru', 'en'].includes(url.searchParams.get('lang')) ? url.searchParams.get('lang') : 'ka';
       const includeBlog = url.pathname === '/catalog' && url.searchParams.get('include') === 'blog';
-      const catalog = await readPublishedCatalog(key => env.CATALOG_KV.get(key, { type: 'json' }), locale, undefined, includeBlog);
+      const snapshot = await readPublishedCatalog(key => env.CATALOG_KV.get(key, { type: 'json' }), locale, undefined, includeBlog);
+      const catalog = storefrontUrls.migrateStorefrontUrls(snapshot);
       if (!Array.isArray(catalog.products)) throw Error('Invalid catalog');
       if (url.pathname === '/catalog') return new Response(request.method === 'HEAD' ? null : JSON.stringify(catalog), { headers: { ...headers, 'Content-Type': 'application/json; charset=utf-8' } });
-      return new Response(request.method === 'HEAD' ? null : feed(catalog, (env.STOREFRONT_BASE || 'https://enkaelectronics.com.ge').replace(/\/$/, '')), { headers: { ...headers, 'Content-Type': 'application/xml; charset=utf-8' } });
+      return new Response(request.method === 'HEAD' ? null : feed(catalog, (env.STOREFRONT_BASE || storefrontUrls.siteOrigin).replace(/\/$/, '')), { headers: { ...headers, 'Content-Type': 'application/xml; charset=utf-8' } });
     } catch { return Response.json({ error: 'Каталог временно недоступен.' }, { status: 503, headers: { ...headers, 'Cache-Control': 'no-store' } }); }
   }
 };

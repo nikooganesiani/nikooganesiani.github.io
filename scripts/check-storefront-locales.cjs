@@ -15,7 +15,7 @@ function checkStorefrontLocales(root = '_site') {
   const sitemap = fs.readFileSync(path.join(root, 'sitemap.xml'), 'utf8');
   const indexed = new Set([...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(match => match[1]));
   const heads = new Map();
-  const origin = 'https://enkaelectronics.com.ge';
+  const origin = 'https://enkashop.ge';
   const available = new Set(fs.readdirSync(root, { recursive: true }).map(file => file.split(path.sep).join('/')));
   const fileFor = route => route.slice(1) + (route.endsWith('/') ? 'index.html' : route.endsWith('.html') ? '' : '.html');
   function metadata(route) {

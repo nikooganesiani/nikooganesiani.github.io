@@ -19,6 +19,7 @@ site = Jekyll::Site.new(Jekyll.configuration(
   "source" => File.expand_path(source),
   "destination" => File.expand_path(destination),
   "config" => File.join(File.expand_path(source), "_config.yml"),
+  "url" => plan.fetch("site"),
   "studio_shared_browser_data" => true,
   "disable_disk_cache" => true
 ))

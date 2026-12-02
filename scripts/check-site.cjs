@@ -220,7 +220,7 @@ for (const page of ['category', 'search']) {
   for (const id of ['minPrice', 'maxPrice']) assert.ok(pageHtml.includes('for="' + id + '"'), page + ': label for ' + id);
   for (const id of ['minPrice', 'maxPrice']) assert.match(pageHtml, new RegExp('<input id="' + id + '"[^>]+inputmode="numeric"[^>]+step="1"'), page + ': whole lari input ' + id);
   assert.match(pageHtml, /id="listingMobileFacets"/, page + ': shared facets can move into the mobile dialog');
-  assert.match(pageHtml, new RegExp('rel="canonical" href="https://enkaelectronics.com.ge/' + page + '/"'), page + ': canonical URL');
+  assert.match(pageHtml, new RegExp('rel="canonical" href="https://enkashop.ge/' + page + '/"'), page + ': canonical URL');
   assert.ok(pageHtml.match(/<meta name="description" content="([^"]+)"/)?.[1].length > 60, page + ': useful description');
   assert.doesNotMatch(pageHtml, /<nav\b[^>]*\sdata-breadcrumbs\b|schema\.org\/BreadcrumbList/, page + ': no breadcrumb navigation');
   if (page === 'search') {
@@ -263,9 +263,9 @@ for (const page of ['about', 'contacts', 'delivery', 'warranty', 'terms', 'faq',
   assert.ok(description?.length > 40, label + ': useful description');
   assert.ok(!infoDescriptions.has(description), label + ': distinct description');
   infoDescriptions.add(description);
-  assert.match(value, new RegExp('rel="canonical" href="https://enkaelectronics.com.ge/info/' + page + '"'), label + ': canonical URL resolves directly');
+  assert.match(value, new RegExp('rel="canonical" href="https://enkashop.ge/info/' + page + '"'), label + ': canonical URL resolves directly');
   for (const [, href] of value.matchAll(/(?:href|src)="(\/(?!\/)[^"]*)"/g)) {
-    const url = new URL(href.replace(/&amp;/g, '&'), 'https://enkaelectronics.com.ge');
+    const url = new URL(href.replace(/&amp;/g, '&'), 'https://enkashop.ge');
     const target = path.join(root, decodeURIComponent(url.pathname));
     const resolved = [target, target + '.html', path.join(target, 'index.html')].find(file => fs.existsSync(file) && fs.statSync(file).isFile());
     assert.ok(resolved, label + ': missing resource ' + href);

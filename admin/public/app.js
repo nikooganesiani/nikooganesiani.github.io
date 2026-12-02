@@ -850,7 +850,7 @@ try {
     } catch { /* The catalog is usable when browser storage is unavailable. */ }
   }
   $('#profile-name').textContent = session.identity;
-  $('#store-link').href = session.storefrontBase || 'https://enkaelectronics.com.ge';
+  $('#store-link').href = session.storefrontBase || 'https://enkashop.ge';
   setMobileMenu(false);
   render();
 } catch (error) { showAlert(error.message); $('#sync-status').textContent = t('Нет подключения'); $('#draft-status').textContent = t('Каталог не загружен'); $('#review-publish').disabled = true; }

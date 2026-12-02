@@ -24,6 +24,28 @@ const { Miniflare, convertV4MiniflareOptions } = createRequire(require.resolve('
 const workerDirectory = new URL('../../workers/storefront/', import.meta.url);
 const variant = (body, contentType = 'text/html; charset=utf-8', startsAt = null) => ({ startsAt, body, contentType });
 
+test('A published catalog and feed migrate links and thumbnail keys without editing the Studio draft', () => {
+  const oldImage = 'https://img.enkaelectronics.com.ge/kettle.webp';
+  const image = 'https://img.enkashop.ge/kettle.webp';
+  const draft = { catalog: { products: [{
+    id: 'kettle', name: 'Kettle', price: 49, images: [oldImage],
+    cardImages: { [oldImage]: { w240: 'https://img.enkaelectronics.com.ge/kettle-240.webp' } },
+    description: '<a href="https://www.enkaelectronics.com.ge/info/warranty?q=1#top">Warranty</a>',
+    external: 'https://enkaelectronics.com.ge.example/image'
+  }] }, attributes: {}, translations: {} };
+  const catalogs = catalogFromStudio(draft, { id: 'new-domain', revision: 1 });
+  for (const { products: [product] } of Object.values(catalogs)) {
+    assert.deepEqual(product.images, [image]);
+    assert.ok(Object.hasOwn(product.cardImages, image));
+    assert.equal(product.external, draft.catalog.products[0].external);
+  }
+  assert.equal(catalogs.ka.products[0].description, '<a href="https://enkashop.ge/info/warranty?q=1#top">Warranty</a>');
+  assert.deepEqual(draft.catalog.products[0].images, [oldImage]);
+  const artifacts = storefrontDataArtifacts(catalogs, 'https://enkashop.ge');
+  assert.ok(artifacts['/v1/feed.xml'].body.includes('<g:link>https://enkashop.ge/product/kettle/</g:link>'));
+  assert.ok(artifacts['/v1/feed.xml'].body.includes('<g:image_link>' + image + '</g:image_link>'));
+});
+
 test('Publication dispatch can restart an expired build without interrupting an active executor', async () => {
   let requests = 0;
   const dispatch = publicationDispatcher(

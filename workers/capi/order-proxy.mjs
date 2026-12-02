@@ -1,7 +1,7 @@
 import { storefrontOrderOffer } from '../storefront/order-offers.mjs';
+import { storefrontOrigin, storefrontOrigins, storefrontPage } from './storefront-origin.mjs';
 
 const INTAKE = 'https://zilumtvyowzgpwswewtj.supabase.co/functions/v1/enka-intake/public';
-const ORIGIN = 'https://enkaelectronics.com.ge';
 const encoder = new TextEncoder();
 const hex = bytes => Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, '0')).join('');
 const safeId = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,500}$/.test(value) ? value : undefined;
@@ -9,9 +9,10 @@ const safeId = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,500}$/.te
 export function cleanMeasurement(input, request) {
   const consent = {};
   for (const key of ['analytics_storage', 'ad_storage', 'ad_user_data', 'ad_personalization']) consent[key] = input?.consent?.[key] === 'granted' ? 'granted' : 'denied';
-  const context = { version: 1, consent, page_url: ORIGIN + '/' };
+  const origin = request.headers.get('Origin');
+  const pageOrigin = storefrontOrigins.has(origin) ? origin : storefrontOrigin;
+  const context = { version: 1, consent, page_url: storefrontPage(input?.page_url, pageOrigin, pageOrigin) };
   if (input?.google_server_capable === true) context.google_server_capable = true;
-  try { const url = new URL(input?.page_url); if (url.origin === ORIGIN && url.pathname.length <= 500) context.page_url = url.origin + url.pathname; } catch { /* Safe canonical fallback. */ }
   const ua = request.headers.get('User-Agent');
   if (ua && ua.length <= 1024 && !/[\r\n]/.test(ua)) context.client_user_agent = ua;
   // Cloudflare sets CF-Connecting-IP; do not trust a browser-supplied body or X-Forwarded-For.
@@ -40,9 +41,11 @@ export function cleanMeasurement(input, request) {
 }
 
 export async function proxyOrder(request, env, fetchImpl = fetch) {
-  const cors = { 'Access-Control-Allow-Origin': ORIGIN, 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Idempotency-Key', Vary: 'Origin', 'Cache-Control': 'no-store' };
+  const origin = request.headers.get('Origin');
+  const cors = { 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Idempotency-Key', Vary: 'Origin', 'Cache-Control': 'no-store' };
   const fail = (error, status) => Response.json({ error }, { status, headers: cors });
-  if (request.headers.get('Origin') !== ORIGIN) return fail('origin_not_allowed', 403);
+  if (!storefrontOrigins.has(origin)) return fail('origin_not_allowed', 403);
+  cors['Access-Control-Allow-Origin'] = origin;
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
   if (request.method !== 'POST') return fail('method_not_allowed', 405);
   if (!env.ORDER_WEBHOOK_SECRET) return fail('intake_unavailable', 503);
@@ -74,7 +77,7 @@ export async function proxyOrder(request, env, fetchImpl = fetch) {
         'HMAC', signingKey, encoder.encode('studio-order.' + timestamp + '.' + key + '.' + quoted)
       ));
     }
-    const response = await fetchImpl(INTAKE, { method: 'POST', headers: { Origin: ORIGIN, 'Content-Type': 'application/json', 'Idempotency-Key': key }, body: JSON.stringify(order), signal: AbortSignal.timeout(18000), redirect: 'manual' });
+    const response = await fetchImpl(INTAKE, { method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json', 'Idempotency-Key': key }, body: JSON.stringify(order), signal: AbortSignal.timeout(18000), redirect: 'manual' });
     if (response.status >= 300 && response.status < 400) return fail('intake_unavailable', 503);
     const headers = new Headers(cors); headers.set('Content-Type', 'application/json');
     if (response.headers.has('Retry-After')) headers.set('Retry-After', response.headers.get('Retry-After'));

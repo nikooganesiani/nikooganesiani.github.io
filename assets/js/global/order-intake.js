@@ -1,5 +1,5 @@
 (() => {
-  const endpoint = "https://capi.enkaelectronics.com.ge/orders";
+  const endpoint = "https://capi.enkashop.ge/orders";
   const pending = new Map();
   let widgetScript;
 

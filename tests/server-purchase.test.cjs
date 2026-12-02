@@ -10,6 +10,8 @@ test('Purchase uses signed backend context and only consented Meta cookies', asy
   assert.equal(event.user_data.fbc, measurement.meta.fbc);
   assert.equal(event.user_data.client_ip_address, '203.0.113.1');
   assert.equal(event.event_source_url, 'https://enkaelectronics.com.ge/item/');
+  const migrated = await purchaseEvent({ ...order(), measurement: { ...measurement, page_url: 'https://enkashop.ge/ru/product/1/?private=1' } });
+  assert.equal(migrated.event_source_url, 'https://enkashop.ge/ru/product/1/');
   const denied = await purchaseEvent({ ...order(), measurement: { ...measurement, consent: { ad_storage: 'denied' } } });
   assert.equal(denied.user_data.fbc, undefined); assert.equal(denied.user_data.fbp, undefined);
 });

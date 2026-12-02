@@ -89,6 +89,14 @@ test('Missing IDs and development hosts do not initialize Google', () => {
   }
 });
 
+test('Google keeps the existing stream and reports the new domain after cutover', () => {
+  const b = browser({ host: 'enkashop.ge' });
+  assert.equal(b.scripts.length, 1);
+  const config = b.commands().find(c => c[0] === 'config');
+  assert.equal(config[1], 'G-TEST123');
+  assert.equal(config[2].page_location, 'https://enkashop.ge/product/kettle/?gclid=click123');
+});
+
 test('Server-owned lead is never replayed in the browser after consent changes', () => {
   const b = browser({ consent: true }), product = { id: 'sku1', name: 'Kettle', price: 89 };
   b.window.enkaGoogleAnalytics.orderAccepted(product, 'server-order', 'server');

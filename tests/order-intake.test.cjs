@@ -18,7 +18,7 @@ function browser(snapshot) {
 test('Order proxy receives challenge and context; retries retain the order key', async () => {
   const b = browser(async () => ({ version: 1, consent: { analytics_storage: 'denied' } }));
   await b.submit(); b.accept(); await b.submit();
-  assert.equal(b.requests[0].url, 'https://capi.enkaelectronics.com.ge/orders');
+  assert.equal(b.requests[0].url, 'https://capi.enkashop.ge/orders');
   assert.equal(b.requests[0].options.headers['Idempotency-Key'], b.requests[1].options.headers['Idempotency-Key']);
   const body = JSON.parse(b.requests[0].options.body);
   assert.equal(body.turnstile_token, 'challenge'); assert.equal(body.measurement.version, 1);
