@@ -1,4 +1,9 @@
+---
+layout: null
+permalink: /robots.txt
+sitemap: false
+---
 User-agent: *
 Allow: /
 
-Sitemap: https://enkaelectronics.com.ge/sitemap.xml
+Sitemap: {{ '/sitemap.xml' | absolute_url }}

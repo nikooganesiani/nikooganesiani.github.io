@@ -4,7 +4,7 @@ permalink: /llms-full.txt
 ---
 # ENKA Electronics — სრული კატალოგი და ინფორმაცია (Full Store Context)
 
-> მაღაზია: ENKA Electronics (https://enkaelectronics.com.ge)
+> მაღაზია: ENKA Electronics ({{ site.url }})
 > მიწოდება: უფასო საქართველოს მთელ ტერიტორიაზე
 > გადახდა: ადგილზე მიღებისას (Cash / Card on Delivery)
 > კონტაქტი: +995 551 17 89 90 | enka.electronics.ge@gmail.com
@@ -18,7 +18,7 @@ permalink: /llms-full.txt
 - **SKU / არტიკული**: {{ product.sku }}
 - **კატეგორია**: {{ product.categories | join: ', ' }}{% if product.subcategories.size > 0 %} / {{ product.subcategories | join: ', ' }}{% endif %}
 - **ფასი**: {{ product.price }} GEL{% if product.oldPrice and product.oldPrice != empty %} (ძველი ფასი: {{ product.oldPrice }} GEL){% endif %}
-- **ბმული**: https://enkaelectronics.com.ge{{ product.url }}
+- **ბმული**: {{ site.url }}{{ product.url }}
 - **აღწერა**: {{ product.description | strip_html | strip_newlines | truncate: 250 }}
 
 {% endfor %}

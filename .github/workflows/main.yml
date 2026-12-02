@@ -41,6 +41,9 @@ jobs:
 
       - name: Generate product pages
         run: node generate_pages.js
+        env:
+          STOREFRONT_BUILD_LEGACY_ORIGINS: ${{ vars.STOREFRONT_BUILD_LEGACY_ORIGINS }}
+          STOREFRONT_CATALOG_URL: ${{ vars.STOREFRONT_CATALOG_URL }}
 
       - name: Build Tailwind CSS
         run: pnpm run build:css

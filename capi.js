@@ -1,4 +1,4 @@
-const CAPI_WORKER_URL = 'https://capi.enkaelectronics.com.ge/';
+const CAPI_WORKER_URL = 'https://capi.enkashop.ge/';
 
 const IDS = { fbp: null, fbc: null, eid: null };
 const SENT_EVENT_IDS = new Set();
@@ -265,7 +265,8 @@ if (typeof window.fetch === 'function' && !window.__enkaFetchGuarded) {
       if (
         method === 'POST' &&
         url &&
-        !url.includes('capi.enkaelectronics.com.ge') &&
+        !url.startsWith(CAPI_WORKER_URL) &&
+        !url.startsWith('https://capi.enkaelectronics.com.ge/') &&
         init?.body &&
         typeof init.body === 'string'
       ) {

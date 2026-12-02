@@ -1,6 +1,7 @@
 import { feed } from '../catalog-api-v2.mjs';
 import { localizedProduct, storeEngine } from '../public/model.js';
 import { publishedArticles } from '../public/blog-model.js';
+import storefrontUrls from '../../scripts/storefront-urls.cjs';
 
 const languages = ['ka', 'ru', 'en'];
 const recommendationLimit = 320;
@@ -50,8 +51,9 @@ function homepageCard(product) {
   return { id, sku, name, brand, price, oldPrice, stockStatus, categories, subcategories, images, cardImages, _enkaBase };
 }
 
-export function catalogFromStudio(document, { id, revision, now = Date.now() }) {
-  const store = document.store ? structuredClone(document.store) : undefined;
+export function catalogFromStudio(draft, { id, revision, now = Date.now() }) {
+  const document = storefrontUrls.migrateStorefrontUrls(draft);
+  const store = document.store;
   if (store) storeEngine.migrateBanners(store);
   const { _enkaBlog, _enkaPublication, _enkaStore, ...catalog } = document.catalog;
   const products = store ? storeEngine.applyProducts(catalog.products, store, now) : catalog.products;

@@ -5,7 +5,11 @@
   "workers_dev": false,
   "preview_urls": false,
   "vars": { "SERVER_PURCHASE_ONLY": "true", "GA4_MEASUREMENT_ID": "G-KHQG9C6JQF" },
-  "routes": [{ "pattern": "capi.enkaelectronics.com.ge", "custom_domain": true }],
+  "routes": [
+    { "pattern": "capi.enkashop.ge", "custom_domain": true },
+    { "pattern": "capi.enkaelectronics.com.ge", "custom_domain": true }
+  ],
+  "r2_buckets": [{ "binding": "STOREFRONT_RELEASES", "bucket_name": "enka-storefront-releases" }],
   "durable_objects": {
     "bindings": [{ "name": "PURCHASE_DELIVERY", "class_name": "PurchaseDelivery" },
       { "name": "GOOGLE_LEAD_DELIVERY", "class_name": "GoogleLeadDelivery" }]

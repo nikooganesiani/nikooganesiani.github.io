@@ -62,7 +62,7 @@ export class CatalogWriter extends DurableObject {
           return json({ error: 'В блоге есть тестовые ссылки /media/. Загрузите изображения с рабочим публичным адресом.' }, 422);
         }
       }
-      return await handleApi(request, this.service, request.headers.get('X-Enka-Editor') || 'Редактор', { publicImagesBase: this.env.PUBLIC_IMAGES_BASE || '', storefrontBase: this.env.STOREFRONT_BASE || 'https://enkaelectronics.com.ge' });
+      return await handleApi(request, this.service, request.headers.get('X-Enka-Editor') || 'Редактор', { publicImagesBase: this.env.PUBLIC_IMAGES_BASE || '', storefrontBase: this.env.STOREFRONT_BASE || 'https://enkashop.ge' });
     } catch { return json({ error: 'Не удалось прочитать хранилище каталога.' }, 503); }
   }
 }
@@ -122,7 +122,7 @@ export default {
           });
           return secure(await handleApi(request, service, auth.identity, {
             storage: 'postgres', pagedCatalog: env.STUDIO_PAGED_CATALOG === 'true', publicImagesBase: env.PUBLIC_IMAGES_BASE || '',
-            storefrontBase: env.STOREFRONT_BASE || 'https://enkaelectronics.com.ge'
+            storefrontBase: env.STOREFRONT_BASE || 'https://enkashop.ge'
           }));
         } catch (error) {
           return secure(json({ error: error instanceof ApiError ? error.message : 'Хранилище Studio временно недоступно.' }, error.status || 503));
