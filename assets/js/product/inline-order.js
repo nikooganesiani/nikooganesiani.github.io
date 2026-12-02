@@ -78,7 +78,9 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       const eventId = 'purchase_' + (result?.id || Date.now() + '_' + Math.random().toString(36).slice(2, 9));
       recordSuccessfulOrder(guard.exactSignature);
-      try { window.enkaGoogleAnalytics?.orderAccepted(product, eventId, result?.google_delivery); } catch { /* Tracking must not affect an accepted order. */ }
+      try {
+        Promise.resolve(window.enkaGoogleAnalytics?.orderAccepted(product, eventId, result?.google_delivery)).catch(() => {});
+      } catch { /* Tracking must not affect an accepted order. */ }
       try { window.enkaPersonalization?.record('purchase', String(product.id)); } catch { /* Recommendations must not affect an accepted order. */ }
       window.showOrderConfirm?.(confirmation, trigger);
     } catch {
