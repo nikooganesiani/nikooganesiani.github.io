@@ -1,4 +1,5 @@
 import { META_GRAPH_BASE_URL } from './meta-graph.mjs';
+import { storefrontOrigin, storefrontOrigins } from './storefront-origin.mjs';
 
 const DEFAULT_ALLOWED_HOSTS = ['enkaelectronics.com.ge', 'localhost', '127.0.0.1', 'pages.dev'];
 
@@ -57,27 +58,27 @@ function isHostMatch(urlStr, allowedList) {
   }
 }
 
-function isRequestAllowed(request, env, bodySourceUrl) {
+function isAllowedSource(value, env) {
   const allowedList = env.ALLOWED_ORIGINS
     ? env.ALLOWED_ORIGINS.split(',').map((s) => s.trim().toLowerCase())
     : DEFAULT_ALLOWED_HOSTS;
+  try { return storefrontOrigins.has(new URL(value).origin) || isHostMatch(value, allowedList); }
+  catch { return false; }
+}
 
+function isRequestAllowed(request, env, bodySourceUrl) {
   const origin = request.headers.get('Origin');
   const referer = request.headers.get('Referer');
-
-  if (origin && origin !== 'null' && isHostMatch(origin, allowedList)) return true;
-  if (referer && isHostMatch(referer, allowedList)) return true;
-  if (!origin && !referer && bodySourceUrl && isHostMatch(bodySourceUrl, allowedList)) return true;
-
-  return false;
+  return isAllowedSource(origin, env) || isAllowedSource(referer, env) ||
+    (!origin && !referer && isAllowedSource(bodySourceUrl, env));
 }
 
 function getCorsHeaders(request, env) {
   const origin = request.headers.get('Origin');
   const allowOrigin =
-    origin && origin !== 'null' && isRequestAllowed(request, env, null)
+    origin && isAllowedSource(origin, env)
       ? origin
-      : 'https://enkaelectronics.com.ge';
+      : storefrontOrigin;
 
   return {
     'Access-Control-Allow-Origin': allowOrigin,
@@ -326,7 +327,7 @@ async function sendToCAPI(body, env, request, ctx) {
     event_name: cleanEventName,
     event_time: ts,
     event_id: finalEventId,
-    event_source_url: event_source_url || request.headers.get('Referer') || 'https://enkaelectronics.com.ge/',
+    event_source_url: event_source_url || request.headers.get('Referer') || storefrontOrigin + '/',
     action_source: 'website',
     user_data: userData,
     custom_data: safeCustomData,

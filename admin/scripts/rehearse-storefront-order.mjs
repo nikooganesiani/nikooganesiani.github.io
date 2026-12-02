@@ -8,8 +8,8 @@ import { prepareOrderOffers } from '../../workers/storefront/order-offers.mjs';
 import { activateStorefrontRelease, prepareStorefrontRelease } from '../../workers/storefront/release-storage.mjs';
 import { localStudioDatabase } from './local-studio-database.mjs';
 
-const [erpDirectory] = process.argv.slice(2);
-if (!erpDirectory) throw new Error('Usage: node admin/scripts/rehearse-storefront-order.mjs <ERP checkout>');
+const [erpDirectory, origin = 'https://enkaelectronics.com.ge'] = process.argv.slice(2);
+if (!erpDirectory) throw new Error('Usage: node admin/scripts/rehearse-storefront-order.mjs <ERP checkout> [storefront origin]');
 
 const require = createRequire(import.meta.url);
 const { Miniflare, convertV4MiniflareOptions } = createRequire(require.resolve('wrangler/package.json'))('miniflare');
@@ -20,7 +20,6 @@ const runtime = new Miniflare(convertV4MiniflareOptions({
 const { db } = await localStudioDatabase(erpDirectory, { operational: true });
 const orderSecret = 'local order rehearsal measurement secret';
 const offerSecret = 'local order rehearsal storefront secret';
-const origin = 'https://enkaelectronics.com.ge';
 const acceptedOrderIds = [];
 let simulatedLostResponse = false;
 let intake;

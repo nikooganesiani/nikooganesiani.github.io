@@ -1,5 +1,6 @@
 import { googleLead } from './google-lead.mjs';
 import { META_GRAPH_BASE_URL } from './meta-graph.mjs';
+import { storefrontOrigin, storefrontPage } from './storefront-origin.mjs';
 
 const WEEK = 7 * 86400000;
 const RETENTION = 90 * 86400000;
@@ -56,7 +57,7 @@ export async function purchaseEvent(order, now = Date.now(), confirmed = false) 
   const ph = hex(await crypto.subtle.digest('SHA-256', encoder.encode(phone)));
   const userData = { ph: [ph] };
   const measurement = order.measurement;
-  let sourceUrl = 'https://enkaelectronics.com.ge/';
+  let sourceUrl = storefrontOrigin + '/';
   if (measurement?.version === 1) {
     const ip = measurement.client_ip_address, ua = measurement.client_user_agent;
     if (typeof ip === 'string' && ip.length <= 45 && /^[0-9a-fA-F:.]+$/.test(ip)) userData.client_ip_address = ip;
@@ -66,10 +67,7 @@ export async function purchaseEvent(order, now = Date.now(), confirmed = false) 
       if (typeof fbp === 'string' && fbp.length <= 128 && /^fb\.\d+\.\d+\.\d+$/.test(fbp)) userData.fbp = fbp;
       if (typeof fbc === 'string' && fbc.length <= 550 && /^fb\.\d+\.\d+\.[A-Za-z0-9_-]{1,500}$/.test(fbc)) userData.fbc = fbc;
     }
-    try {
-      const url = new URL(measurement.page_url);
-      if (url.origin === 'https://enkaelectronics.com.ge' && url.pathname.length <= 500) sourceUrl = url.origin + url.pathname;
-    } catch { /* Keep canonical source URL. */ }
+    sourceUrl = storefrontPage(measurement.page_url, storefrontOrigin);
   }
   return {
     event_name: 'Purchase', event_id: 'purchase_' + order.order_id,

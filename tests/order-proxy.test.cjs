@@ -28,6 +28,22 @@ test('Denied consent strips Google/Meta identifiers and UTM regardless of browse
   assert.equal(value.clicks, undefined); assert.equal(value.google, undefined); assert.equal(value.meta, undefined);
   assert.deepEqual(value.utm, {});
 });
+test('Proxy preserves the verified checkout origin across the domain change', async () => {
+  const { proxyOrder } = await load();
+  for (const site of ['https://enkashop.ge', 'https://www.enkashop.ge', origin, 'https://www.enkaelectronics.com.ge']) {
+    const preflight = await proxyOrder(new Request('https://capi.enkashop.ge/orders', { method: 'OPTIONS', headers: { Origin: site } }), {});
+    assert.equal(preflight.status, 204);
+    assert.equal(preflight.headers.get('Access-Control-Allow-Origin'), site);
+    const req = request({ measurement: { page_url: site + '/ru/product/1/?gclid=secret#anchor' } }, { Origin: site });
+    const result = await proxyOrder(req, { ORDER_WEBHOOK_SECRET: 'secret' }, async (_url, upstream) => {
+      const measurement = JSON.parse(JSON.parse(upstream.body).attribution.__enka_measurement);
+      assert.equal(upstream.headers.Origin, site);
+      assert.equal(measurement.page_url, site + '/ru/product/1/');
+      return Response.json({});
+    });
+    assert.equal(result.status, 200);
+  }
+});
 test('Proxy rejects foreign origins, extra fields and oversized bodies before any upstream call', async () => {
   const { proxyOrder } = await load(); let calls = 0;
   const send = req => proxyOrder(req, { ORDER_WEBHOOK_SECRET: 'secret' }, async () => { calls++; return Response.json({}); });
