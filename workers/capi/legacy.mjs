@@ -1,4 +1,4 @@
-const FB_API_VERSION = 'v21.0';
+import { META_GRAPH_BASE_URL } from './meta-graph.mjs';
 
 const DEFAULT_ALLOWED_HOSTS = ['enkaelectronics.com.ge', 'localhost', '127.0.0.1', 'pages.dev'];
 
@@ -337,7 +337,7 @@ async function sendToCAPI(body, env, request, ctx) {
     payload.test_event_code = env.FB_TEST_EVENT_CODE;
   }
 
-  const url = `https://graph.facebook.com/${FB_API_VERSION}/${pixelId}/events?access_token=${encodeURIComponent(accessToken)}`;
+  const url = `${META_GRAPH_BASE_URL}/${pixelId}/events?access_token=${encodeURIComponent(accessToken)}`;
 
   const response = await fetch(url, {
     method: 'POST',

@@ -1,5 +1,7 @@
-const WEEK = 7 * 86400000;
 import { googleLead } from './google-lead.mjs';
+import { META_GRAPH_BASE_URL } from './meta-graph.mjs';
+
+const WEEK = 7 * 86400000;
 const RETENTION = 90 * 86400000;
 const encoder = new TextEncoder();
 const json = (data, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -160,7 +162,7 @@ export class PurchaseDelivery {
     try {
       const payload = { data: [job.event] };
       if (this.env.FB_TEST_EVENT_CODE) payload.test_event_code = this.env.FB_TEST_EVENT_CODE;
-      response = await fetch(`https://graph.facebook.com/v21.0/${this.env.PIXEL_ID}/events`, {
+      response = await fetch(`${META_GRAPH_BASE_URL}/${this.env.PIXEL_ID}/events`, {
         method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + this.env.FB_ACCESS_TOKEN },
         body: JSON.stringify(payload), signal: AbortSignal.timeout(15000)
       });

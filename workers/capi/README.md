@@ -2,6 +2,8 @@
 
 ## Переключение на подтверждённый выкуп
 
+Worker использует Graph API `v25.0` для серверных событий Meta и событий, принятых от витрины. При приёмке сверять оба пути в Test Events. [Версии Graph API](https://developers.facebook.com/docs/graph-api/changelog/versions/)
+
 При `META_CONFIRMED_ONLY=true` маршрут `/server/order-created` принимает заявку для GA4. Маршрут `/server/confirmed-purchase` принимает отдельно подписанное событие ERP. Он использует `confirmed_at`, полную подтверждённую сумму в GEL, включая согласованную плату за доставку, и прежний формат ID `purchase_<order_id>`. Сохраните `SERVER_PURCHASE_ONLY=true` для вкладок со старой версией сайта. Браузер продолжает отправлять `generate_lead` по прежним правилам согласия.
 
 1. До переключения прогоните Worker с отдельными хранилищами тестовой среды и `FB_TEST_EVENT_CODE`. Проверьте события по обоим маршрутам в Events Manager. В рабочем Worker убедитесь, что тестовый код отсутствует и серверный GA4 подключён.

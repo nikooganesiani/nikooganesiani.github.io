@@ -64,7 +64,8 @@ test('Meta outage retries the original event; delivery clears hashes and retains
   assert.equal(job.storage.data.get('job').attempts, 1);
   await job.object.alarm();
   assert.equal(requests[0].options.body, requests[1].options.body);
-  assert.ok(!requests[0].url.includes('test-token'));
+  assert.equal(requests[0].url, 'https://graph.facebook.com/v25.0/123/events');
+  assert.equal(requests[1].url, requests[0].url);
   assert.equal(job.storage.data.get('job').state, 'delivered');
   assert.equal(job.storage.data.get('job').event, undefined);
   assert.equal((await mod.acceptOrderRequest(signed(order()), b.env)).status, 200);
