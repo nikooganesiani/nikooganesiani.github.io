@@ -172,7 +172,7 @@ try {
   assert.deepEqual(confirmations, []);
   window.currentProduct = { ...window.currentProduct, price: '69', offer_id: undefined };
   await submit();
-  assert.equal(elements.get('inlineOrderError').hidden, true);
+  assert.equal(elements.get('inlineOrderError').hidden, true, rpcFailure || elements.get('inlineOrderError').textContent);
   assert.deepEqual(confirmations, [49]);
   assert.equal(acceptedOrderIds[0], acceptedOrderIds[1]);
   elements.get('inlinePhone').value = '+995555000022';
@@ -184,6 +184,11 @@ try {
     { price: 69, eventId: 'purchase_' + acceptedOrderIds[2], delivery: 'server' }
   ]);
   assert.deepEqual(metaPurchases, []);
+  elements.get('inlinePhone').value = '+995555000024';
+  window.currentProduct = { ...window.currentProduct, price: '49', offer_id: undefined };
+  await submit();
+  assert.equal(elements.get('inlineOrderError').textContent, window.enkaOrderConflictMessage(409, 'catalog_changed'));
+  assert.deepEqual(confirmations, [49, 69]);
   const closed = await window.submitEnkaOrder(form, { ...data, phone: '+995555000023', product_id: 'order-closed', offer: undefined });
   assert.equal(closed.status, 422);
 
