@@ -706,6 +706,15 @@ html:not([data-compare-ready]) :is([data-compare-toggle], [data-compare-open]) {
 .product-card .card-hover-action { display: none; }
 .card-compare-action:is(:hover, [aria-pressed="true"]) { color: var(--color-brand); }
 
+/* Only pointer previews need a scrollable strip of photos inside the card. */
+@media not all and (min-width: 769px) and (hover: hover) and (pointer: fine) {
+  .product-images-track {
+    overflow: clip;
+    scroll-snap-type: none;
+  }
+  .product-images-track > :not(:first-child) { display: none; }
+}
+
 @media (min-width: 769px) and (hover: hover) and (pointer: fine) {
   .product-card-media:hover .card-image-indicators { display: flex; }
   :where(html:not(.no-js)) .product-card .card-hover-action {
