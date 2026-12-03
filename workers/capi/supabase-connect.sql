@@ -59,7 +59,7 @@ begin
     begin
       v_timestamp := floor(extract(epoch from clock_timestamp()))::bigint::text;
       v_signature := encode(extensions.hmac(v_timestamp || '.' || v_job.payload::text, v_secret, 'sha256'), 'hex');
-      v_request := net.http_post(url := 'https://capi.enkaelectronics.com.ge/server/order-created',
+      v_request := net.http_post(url := 'https://capi.enkashop.ge/server/order-created',
         body := v_job.payload,
         headers := jsonb_build_object('Content-Type','application/json','X-Enka-Timestamp',v_timestamp,'X-Enka-Signature',v_signature),
         timeout_milliseconds := 15000);
