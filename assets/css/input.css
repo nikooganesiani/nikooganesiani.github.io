@@ -162,6 +162,16 @@
 @utility rounded-md { corner-shape: var(--store-corner-shape); }
 @utility corner-smooth { corner-shape: var(--store-corner-shape); }
 
+@utility gallery-scrollbar-hidden {
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+}
+
 @utility product-card-action {
   display: flex;
   align-items: center;
