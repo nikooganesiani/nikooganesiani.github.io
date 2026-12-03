@@ -708,11 +708,14 @@ html:not([data-compare-ready]) :is([data-compare-toggle], [data-compare-open]) {
 
 /* Only pointer previews need a scrollable strip of photos inside the card. */
 @media not all and (min-width: 769px) and (hover: hover) and (pointer: fine) {
+  .product-card-media { isolation: auto; }
   .product-images-track {
     overflow: clip;
     scroll-snap-type: none;
   }
   .product-images-track > :not(:first-child) { display: none; }
+  /* Paint the cover directly inside the scrolling product shelf. */
+  .product-images-track img { mix-blend-mode: normal; }
 }
 
 @media (min-width: 769px) and (hover: hover) and (pointer: fine) {
