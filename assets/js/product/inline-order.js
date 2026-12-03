@@ -65,8 +65,12 @@ document.addEventListener('DOMContentLoaded', () => {
     form.setAttribute('aria-busy', 'true');
     try {
       const offer = Number(product.offer_id?.split('.')[1]) === Number(product.price) ? product.offer_id : undefined;
-      const response = await window.submitEnkaOrder(form, { name, phone, product_id: product.id, ...(offer ? { offer } : {}) });
+      const response = await window.submitEnkaOrder(form, {
+        name, phone, product_id: product.id, expected_price: Number(product.price), offer,
+      });
       const result = await response.clone().json().catch(() => null);
+      const conflict = window.enkaOrderConflictMessage?.(response.status, result?.error);
+      if (conflict) { showError(conflict); return; }
       if (!response.ok || result?.ok === false || result?.success === false || result?.error) throw new Error('Order rejected');
       if (Number.isSafeInteger(result?.unit_price) && result.unit_price > 0) {
         confirmation.price = String(result.unit_price);
