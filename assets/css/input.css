@@ -172,6 +172,18 @@
   }
 }
 
+@media screen and ((width <= 768px) or (pointer: coarse)) {
+  .product-gallery-viewport {
+    /* Clip the scrolling photos at the stationary frame during a swipe. */
+    clip-path: inset(0 round var(--radius-card));
+    overflow: clip;
+    isolation: auto;
+    background-color: var(--color-white);
+  }
+
+  .product-gallery-viewport img { mix-blend-mode: normal; }
+}
+
 @utility product-card-action {
   display: flex;
   align-items: center;
