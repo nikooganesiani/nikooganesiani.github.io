@@ -8,8 +8,8 @@ import { prepareOrderOffers } from '../../workers/storefront/order-offers.mjs';
 import { activateStorefrontRelease, prepareStorefrontRelease } from '../../workers/storefront/release-storage.mjs';
 import { localStudioDatabase } from './local-studio-database.mjs';
 
-const [erpDirectory] = process.argv.slice(2);
-if (!erpDirectory) throw new Error('Usage: node admin/scripts/rehearse-storefront-order.mjs <ERP checkout>');
+const [erpDirectory, origin = 'https://enkashop.ge'] = process.argv.slice(2);
+if (!erpDirectory) throw new Error('Usage: node admin/scripts/rehearse-storefront-order.mjs <ERP checkout> [storefront origin]');
 
 const require = createRequire(import.meta.url);
 const { Miniflare, convertV4MiniflareOptions } = createRequire(require.resolve('wrangler/package.json'))('miniflare');
@@ -20,7 +20,6 @@ const runtime = new Miniflare(convertV4MiniflareOptions({
 const { db } = await localStudioDatabase(erpDirectory, { operational: true });
 const orderSecret = 'local order rehearsal measurement secret';
 const offerSecret = 'local order rehearsal storefront secret';
-const origin = 'https://enkashop.ge';
 const acceptedOrderIds = [];
 let simulatedLostResponse = false;
 let intake;
@@ -180,7 +179,7 @@ try {
   assert.deepEqual(confirmations, []);
   window.currentProduct = { ...window.currentProduct, price: '69', offer_id: undefined };
   await submit();
-  assert.equal(elements.get('inlineOrderError').hidden, true);
+  assert.equal(elements.get('inlineOrderError').hidden, true, rpcFailure || elements.get('inlineOrderError').textContent);
   assert.deepEqual(confirmations, [49]);
   assert.equal(acceptedOrderIds[0], acceptedOrderIds[1]);
   elements.get('inlinePhone').value = '+995555000022';
@@ -192,6 +191,11 @@ try {
     { price: 69, eventId: 'purchase_' + acceptedOrderIds[2], delivery: 'server' }
   ]);
   assert.deepEqual(metaPurchases, []);
+  elements.get('inlinePhone').value = '+995555000024';
+  window.currentProduct = { ...window.currentProduct, price: '49', offer_id: undefined };
+  await submit();
+  assert.equal(elements.get('inlineOrderError').textContent, window.enkaOrderConflictMessage(409, 'catalog_changed'));
+  assert.deepEqual(confirmations, [49, 69]);
   const closed = await window.submitEnkaOrder(form, { ...data, phone: '+995555000023', product_id: 'order-closed', offer: undefined });
   assert.equal(closed.status, 422);
 

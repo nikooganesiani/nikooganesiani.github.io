@@ -1,5 +1,19 @@
 # Meta Purchase: Cloudflare + Supabase
 
+## Переключение на подтверждённый выкуп
+
+Worker использует Graph API `v25.0` для серверных событий Meta и событий, принятых от витрины. При приёмке сверять оба пути в Test Events. [Версии Graph API](https://developers.facebook.com/docs/graph-api/changelog/versions/)
+
+При `META_CONFIRMED_ONLY=true` маршрут `/server/order-created` принимает заявку для GA4. Маршрут `/server/confirmed-purchase` принимает отдельно подписанное событие ERP. Он использует `confirmed_at`, полную подтверждённую сумму в GEL, включая согласованную плату за доставку, и прежний формат ID `purchase_<order_id>`. Сохраните `SERVER_PURCHASE_ONLY=true` для вкладок со старой версией сайта. Браузер продолжает отправлять `generate_lead` по прежним правилам согласия.
+
+При выпуске сохраните `STOREFRONT_RELEASES` для подписанных предложений Studio и маршруты обоих доменов на время переноса. Маршрут `/orders` пересылает в Supabase точный разрешённый origin браузера. Коды GA4 и Meta сохраняются. [ENKA‑55](https://linear.app/enka-georgia/issue/ENKA-55/pereezd-enka-na-novyj-domen)
+
+1. До переключения прогоните Worker с отдельными хранилищами тестовой среды и `FB_TEST_EVENT_CODE`. Проверьте события по обоим маршрутам в Events Manager. В рабочем Worker убедитесь, что тестовый код отсутствует и серверный GA4 подключён.
+2. Зафиксируйте время начала переключения и включите `META_CONFIRMED_ONLY=true` в рабочем Worker. Проверьте это значение на активной версии и убедитесь на контрольной заявке, что GA4 получает `generate_lead`. Конфигурация Wrangler с `keep_vars: true` сохраняет установленный режим после повторного выпуска. Для рабочей очереди покупки используйте процедуру внедрения ENKA-16 в ERP. [Порядок выпуска ERP](https://github.com/EasyLim/enka-erp/blob/main/docs/MARKETING.md)
+3. При сбое остановите отправку подтверждённых событий со стороны ERP. Сохраните `META_CONFIRMED_ONLY=true` и `SERVER_PURCHASE_ONLY=true`. Проверяйте статус по `/server/order-status` и факт появления покупки в Events Manager, учитывая возможный повтор HTTP с тем же ID.
+
+Ниже описана исходная схема, в которой Meta получала покупку при создании заявки.
+
 Google Advanced Consent Mode реализован в `assets/js/global/google-analytics.js`. Этот каталог отвечает за серверный Meta Purchase и серверный GA4 `generate_lead` для принятого заказа COD. Google sender включён в production 15 ноября 2026 после создания API secret и проверки конфигурации.
 
 Рабочее подключение включено 15 ноября 2026 года. Cloudflare Pages опубликован workflow [1086](https://github.com/nikooganesiani/nikooganesiani.github.io/actions/runs/43710399560), исходный коммит `8655f14`. Финальная версия CAPI Worker — `ab21bf42-0258-4380-b3d7-62240807ef65`, `SERVER_PURCHASE_ONLY: "true"`. Триггер Supabase включён, Cron активен; последние три запуска при проверке завершились `succeeded`. Контактные данные и секреты в репозиторий не включены.

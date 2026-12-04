@@ -86,8 +86,7 @@ test('Inline order waits for acceptance, blocks repeated submit, and preserves c
   resolve(new Response('{"success":true}'));
   await pending;
   assert.equal(h.confirmations.length, 1);
-  assert.equal(h.analytics.length, 1);
-  assert.equal(h.analytics[0][1].value, 19.95);
+  assert.equal(h.analytics.length, 0, 'an accepted lead must not send a browser Meta Purchase');
   assert.equal(h.googleLeads.length, 1);
   assert.equal(h.googleLeads[0][0].id, 'canonical-slug');
   assert.equal(h.googleLeads[0][0].price, '19.95');
@@ -107,12 +106,16 @@ test('Missing order adapter shows an error without submitting or tracking an ord
   assert.equal(h.element('submitInlineOrderBtn').disabled, false);
 });
 
-test('Server-owned Purchase skips browser CAPI and uses the canonical order ID for GA', async () => {
-  const h = harness(async () => Response.json({ id: 'order-uuid-123', order_no: 123, purchase_delivery: 'server' }));
-  await h.submit();
-  assert.equal(h.confirmations.length, 1);
-  assert.equal(h.analytics.length, 0);
-  assert.equal(h.googleLeads[0][1], 'purchase_order-uuid-123');
+test('Accepted orders use the canonical order ID and shown price for GA4 with or without legacy delivery metadata', async () => {
+  for (const metadata of [{}, { purchase_delivery: 'server' }]) {
+    const h = harness(async () => Response.json({ id: 'order-uuid-123', order_no: 123, ...metadata }));
+    await h.submit();
+    assert.equal(h.confirmations.length, 1);
+    assert.equal(h.analytics.length, 0);
+    assert.equal(h.googleLeads.length, 1);
+    assert.equal(h.googleLeads[0][0].price, '19.95');
+    assert.equal(h.googleLeads[0][1], 'purchase_order-uuid-123');
+  }
 });
 
 test('HTTP, application, network and timeout failures never confirm or track a purchase and allow retry', async () => {
@@ -159,7 +162,7 @@ test('Unavailable products, honeypots and an order pending in the quick form can
 
 test('Analytics exceptions, rejections and stalled analytics never prevent an accepted confirmation', async () => {
   for (const analytics of [() => { throw Error('analytics blocked'); }, () => Promise.reject(Error('offline')), () => new Promise(() => {})]) {
-    const h = harness(async () => new Response('{}'), { sendCapiEvent: analytics });
+    const h = harness(async () => new Response('{}'), { enkaGoogleAnalytics: { orderAccepted: analytics } });
     await h.submit();
     assert.equal(h.confirmations.length, 1);
     assert.equal(h.element('inlineOrderError').hidden, true);

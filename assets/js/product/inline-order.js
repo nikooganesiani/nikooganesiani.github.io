@@ -78,10 +78,9 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       const eventId = 'purchase_' + (result?.id || Date.now() + '_' + Math.random().toString(36).slice(2, 9));
       recordSuccessfulOrder(guard.exactSignature);
-      try { window.enkaGoogleAnalytics?.orderAccepted(product, eventId, result?.google_delivery); } catch { /* Tracking must not affect an accepted order. */ }
       try {
-        if (result?.purchase_delivery !== 'server') Promise.resolve(window.sendCapiEvent?.('Purchase', { value: Number(product.price), currency: 'GEL', content_name: product.name, content_ids: [product.id], content_type: 'product', num_items: 1 }, eventId, { name, phone })).catch(() => {});
-      } catch { /* Analytics must not change an accepted order. */ }
+        Promise.resolve(window.enkaGoogleAnalytics?.orderAccepted(product, eventId, result?.google_delivery)).catch(() => {});
+      } catch { /* Tracking must not affect an accepted order. */ }
       try { window.enkaPersonalization?.record('purchase', String(product.id)); } catch { /* Recommendations must not affect an accepted order. */ }
       window.showOrderConfirm?.(confirmation, trigger);
     } catch {
