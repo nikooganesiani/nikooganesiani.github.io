@@ -119,8 +119,45 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     permissions:
       contents: read
-    uses: ./.github/workflows/publish-storefront.yml
-    with:
-      target: production
-      template_version: ${{ github.sha }}
-      templates_only: true
+    runs-on: ubuntu-latest
+    environment: studio-production
+    concurrency:
+      group: studio-publication-production
+      queue: max
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - uses: pnpm/action-setup@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '4.0.6'
+          bundler: default
+          bundler-cache: true
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --dir admin install --frozen-lockfile
+      - run: pnpm run build:css
+      - name: Activate and verify the production templates
+        run: |
+          active="$(node admin/scripts/publish-storefront.mjs --active-template)"
+          if [[ -z "$active" ]] || [[ ! "$active" =~ ^[0-9a-f]{40}$ ]] || ! git merge-base --is-ancestor "$active" "$GITHUB_SHA"; then
+            echo 'Expected an active template in the selected commit history'
+            exit 1
+          fi
+          node admin/scripts/publish-storefront.mjs --templates-only
+        env:
+          JEKYLL_ENV: production
+          STOREFRONT_TARGET: production
+          STOREFRONT_TEMPLATE_VERSION: ${{ github.sha }}
+          STUDIO_BRIDGE_URL: ${{ vars.STUDIO_BRIDGE_URL }}
+          STUDIO_BRIDGE_SECRET: ${{ secrets.STUDIO_BRIDGE_SECRET }}
+          STOREFRONT_R2_ENDPOINT: ${{ vars.STOREFRONT_R2_ENDPOINT }}
+          STOREFRONT_R2_BUCKET: ${{ vars.STOREFRONT_R2_BUCKET }}
+          STOREFRONT_R2_ACCESS_KEY: ${{ secrets.STOREFRONT_R2_ACCESS_KEY }}
+          STOREFRONT_R2_SECRET_KEY: ${{ secrets.STOREFRONT_R2_SECRET_KEY }}
+          STOREFRONT_OFFER_SECRET: ${{ secrets.STOREFRONT_OFFER_SECRET }}
+          STOREFRONT_INDEX_SEARCH: ${{ vars.STOREFRONT_INDEX_SEARCH }}
