@@ -113,3 +113,14 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: pages deploy _site --project-name nikooganesiani-github-io
+
+  publish-production-templates:
+    needs: deploy-cloudflare
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/publish-storefront.yml
+    with:
+      target: production
+      template_version: ${{ github.sha }}
+      templates_only: true

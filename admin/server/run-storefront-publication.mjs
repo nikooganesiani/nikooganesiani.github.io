@@ -10,10 +10,11 @@ import {
 
 export async function runStorefrontPublication({
   repository, bucket, build, getCachedSnapshot, cacheSnapshot, linkErpSkus = false, indexSearch = false,
-  environment, templateVersion, sharedProductShelves = false
+  environment, templateVersion, queuedTemplateVersion = templateVersion, sharedProductShelves = false
 }) {
-  let job = await repository.claimPublication(templateVersion);
+  let job = await repository.claimPublication(queuedTemplateVersion);
   if (!job) return null;
+  templateVersion ??= job.template_version;
   const expected = job.parent_release_id ? { id: job.parent_release_id, etag: job.parent_etag } : null;
   const renew = async () => {
     if (!await repository.renewPublication(job)) throw new Error('Studio publication lease expired');
@@ -37,16 +38,10 @@ export async function runStorefrontPublication({
       if (errors.length) {
         return await repository.checkpointPublication(job, 'failed', JSON.stringify({ validationErrors: errors }));
       }
-      const sameTemplates = parent?.templateVersion === job.template_version && Boolean(parent?.sharedProductShelves) === sharedProductShelves;
+      const sameTemplates = parent?.templateVersion === templateVersion && Boolean(parent?.sharedProductShelves) === sharedProductShelves;
       const changes = sameTemplates ? snapshot.changes : null;
-      const { routes, requiredRoutes, complete, priceWindows } = await build(snapshot.document, job, changes);
-      for (const route of requiredRoutes) {
-        if (!routes[route]?.length) throw new Error('A release artifact was not prepared: ' + route);
-      }
-      if (complete && expected) await addRetiredStorefrontRoutes(bucket, expected.id, routes);
-      await prepareStorefrontRelease(bucket, {
-        id: job.id, parent: expected?.id ?? null, draftRevision: job.draft_revision,
-        templateVersion: job.template_version, routes, readBody: readFile, parallelShards: 12, priceWindows, sharedProductShelves
+      const routes = await preparePublication({
+        bucket, document: snapshot.document, job, changes, build, parent, templateVersion, sharedProductShelves
       });
       if (indexSearch) {
         const positions = new Map(snapshot.entries.filter(row => row.kind === 'product').map(row => [row.key, row.position]));
@@ -71,6 +66,43 @@ export async function runStorefrontPublication({
   } finally {
     clearInterval(heartbeat);
   }
+}
+
+export async function publishStorefrontTemplates({ repository, bucket, build, templateVersion }) {
+  const active = await readActiveRelease(bucket);
+  if (!active) throw new Error('An active Studio release is required to publish templates');
+  const parent = await readReleaseManifest(bucket, active.id);
+  if (parent.templateVersion === templateVersion) return parent;
+
+  const snapshot = await repository.snapshot(parent.draftRevision);
+  if (snapshot.revision !== parent.draftRevision) throw new Error('The published Studio revision could not be loaded');
+  const { document } = snapshot;
+  const errors = publicationErrors({ document }, { legacyLimits: false });
+  if (errors.length || hasLocalMedia(document)) {
+    throw new Error('The published Studio revision failed validation: ' + (errors.join('; ') || 'local media'));
+  }
+
+  const job = { id: crypto.randomUUID(), draft_revision: parent.draftRevision, requested_at: new Date().toISOString() };
+  await preparePublication({
+    bucket, document, job, changes: null, build, parent, templateVersion,
+    sharedProductShelves: Boolean(parent.sharedProductShelves), publishedPriceWindows: parent.priceWindows ?? []
+  });
+  await activateStorefrontRelease(bucket, job.id, active);
+  return { id: job.id, draftRevision: job.draft_revision, templateVersion };
+}
+
+async function preparePublication({ bucket, document, job, changes, build, parent, templateVersion, sharedProductShelves, publishedPriceWindows }) {
+  const { routes, requiredRoutes, complete, priceWindows } = await build(document, job, changes, { sharedProductShelves, publishedPriceWindows });
+  for (const route of requiredRoutes) {
+    if (!routes[route]?.length) throw new Error('A release artifact was not prepared: ' + route);
+  }
+  if (publishedPriceWindows && !complete) throw new Error('A template publication requires a full storefront build');
+  if (complete && parent) await addRetiredStorefrontRoutes(bucket, parent.id, routes);
+  await prepareStorefrontRelease(bucket, {
+    id: job.id, parent: parent?.id ?? null, draftRevision: job.draft_revision, templateVersion,
+    routes, readBody: readFile, parallelShards: 12, priceWindows, sharedProductShelves
+  });
+  return routes;
 }
 
 async function linkProducts(repository, snapshot) {

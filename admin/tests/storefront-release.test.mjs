@@ -7,6 +7,7 @@ import { storefrontRoutePlan } from '../server/storefront-route-plan.mjs';
 import { changedStorefrontShelves } from '../server/product-shelf-plan.mjs';
 import { categoryBrowseSize } from '../../workers/storefront/category-browse.mjs';
 import { publicationDispatcher } from '../server/dispatch-publication.mjs';
+import { publishStorefrontTemplates } from '../server/run-storefront-publication.mjs';
 import { publicationRetryDue } from '../public/publication-state.js';
 import { newArticle } from '../public/blog-model.js';
 import { storefrontSitemaps } from '../server/storefront-sitemap.mjs';
@@ -23,6 +24,50 @@ const require = createRequire(import.meta.url);
 const { Miniflare, convertV4MiniflareOptions } = createRequire(require.resolve('wrangler/package.json'))('miniflare');
 const workerDirectory = new URL('../../workers/storefront/', import.meta.url);
 const variant = (body, contentType = 'text/html; charset=utf-8', startsAt = null) => ({ startsAt, body, contentType });
+
+test('Publishing templates rebuilds only the active catalog and keeps its price windows', async () => {
+  const miniflare = new Miniflare(convertV4MiniflareOptions({
+    modules: true, script: 'export default { fetch() { return new Response() } }',
+    compatibilityDate: '2026-11-01', r2Buckets: { STOREFRONT_RELEASES: 'test-template-release' }
+  }));
+  try {
+    const bucket = await miniflare.getR2Bucket('STOREFRONT_RELEASES');
+    const priceWindows = [Date.now() + 60000];
+    const parent = await prepareStorefrontRelease(bucket, {
+      id: 'active-catalog', draftRevision: 23, templateVersion: 'old', priceWindows,
+      routes: { '/': [variant('Previous homepage')] }, sharedProductShelves: true
+    });
+    await activateStorefrontRelease(bucket, parent.id, null);
+    const document = {
+      catalog: { products: [{ id: 'kettle', name: 'Kettle', price: 49, images: [], categories: [], subcategories: [], specs: {} }] },
+      translations: { ru: { products: {} }, en: { products: {} } }, attributes: {}
+    };
+    const reads = [];
+    const settings = {
+      bucket, templateVersion: 'updated',
+      repository: { async snapshot(revision) { reads.push(revision); return { revision, document }; } },
+      async build(snapshot, job, changes, rendering) {
+        assert.equal(snapshot, document);
+        assert.equal(job.draft_revision, 23);
+        assert.equal(changes, null);
+        assert.deepEqual(rendering, { sharedProductShelves: true, publishedPriceWindows: priceWindows });
+        return { routes: { '/': [variant('Updated homepage and unchanged catalog')] }, requiredRoutes: ['/'], complete: true, priceWindows };
+      }
+    };
+    await assert.rejects(publishStorefrontTemplates({ ...settings, async build() {
+      return { routes: {}, requiredRoutes: ['/'], complete: true, priceWindows };
+    } }), /artifact was not prepared/);
+    assert.equal((await readActiveRelease(bucket)).id, parent.id);
+    const result = await publishStorefrontTemplates(settings);
+    assert.equal((await readActiveRelease(bucket)).id, result.id);
+    const response = await serveStorefrontRelease(new Request('https://example.com/'), bucket);
+    assert.equal(await response.text(), 'Updated homepage and unchanged catalog');
+    assert.equal((await publishStorefrontTemplates(settings)).id, result.id);
+    assert.deepEqual(reads, [23, 23]);
+  } finally {
+    await miniflare.dispose();
+  }
+});
 
 test('A published catalog and feed migrate links and thumbnail keys without editing the Studio draft', () => {
   const oldImage = 'https://img.enkaelectronics.com.ge/kettle.webp';

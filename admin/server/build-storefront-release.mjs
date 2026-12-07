@@ -6,11 +6,12 @@ import { changedStorefrontShelves } from './product-shelf-plan.mjs';
 import { storeEngine } from '../public/model.js';
 import { immutableStorefrontAsset } from '../../workers/storefront/release-storage.mjs';
 
-export async function buildStorefrontRelease(document, job, changes, { root, scratch, ruby, offerSecret, indexSearch, sharedProductShelves = false }) {
+export async function buildStorefrontRelease(document, job, changes, { root, scratch, ruby, offerSecret, indexSearch, sharedProductShelves = false, publishedPriceWindows }) {
   const popularItems = JSON.parse(await readFile(join(root, '_data/popular_items.json'), 'utf8'));
   const { routes: selection, removed } = storefrontRoutePlan(document, changes, popularItems, { sharedProductShelves });
   const changedShelves = sharedProductShelves && selection && changedStorefrontShelves(document.catalog.products, changes, popularItems);
-  const baseline = Date.parse(job.requested_at);
+  const requestedAt = Date.parse(job.requested_at);
+  const baseline = Math.min(requestedAt, (publishedPriceWindows?.[0] ?? Infinity) - 1);
   const windows = new Set();
   for (const campaign of document.store?.campaigns || []) {
     if (!campaign.enabled || campaign.isTemplate) continue;
@@ -20,7 +21,7 @@ export async function buildStorefrontRelease(document, job, changes, { root, scr
     }
   }
 
-  const priceWindows = [...windows].sort((a, b) => a - b);
+  const priceWindows = publishedPriceWindows ?? [...windows].sort((a, b) => a - b);
   const changedPrices = changedPricesAtBoundaries(document, baseline, priceWindows);
   const priceDependencies = new Map();
   for (const ids of changedPrices.values()) {

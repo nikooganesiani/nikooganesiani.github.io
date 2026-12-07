@@ -1,6 +1,17 @@
 name: Publish storefront content
 
 on:
+  workflow_call:
+    inputs:
+      target:
+        type: string
+        required: true
+      template_version:
+        type: string
+        required: true
+      templates_only:
+        type: boolean
+        required: true
   workflow_dispatch:
     inputs:
       target:
@@ -38,19 +49,52 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Check out the queued template version
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - uses: pnpm/action-setup@v4
+      - name: Install dependencies for reading the active template
+        if: inputs.target == 'production'
+        run: pnpm --dir admin install --frozen-lockfile
+      - name: Select and check out the template version
+        id: template
         env:
           TEMPLATE_VERSION: ${{ inputs.template_version }}
+          TARGET: ${{ inputs.target }}
+          TEMPLATES_ONLY: ${{ inputs.templates_only }}
+          STOREFRONT_R2_ENDPOINT: ${{ vars.STOREFRONT_R2_ENDPOINT }}
+          STOREFRONT_R2_BUCKET: ${{ vars.STOREFRONT_R2_BUCKET }}
+          STOREFRONT_R2_ACCESS_KEY: ${{ secrets.STOREFRONT_R2_ACCESS_KEY }}
+          STOREFRONT_R2_SECRET_KEY: ${{ secrets.STOREFRONT_R2_SECRET_KEY }}
         run: |
           if ! git merge-base --is-ancestor "$TEMPLATE_VERSION" "$GITHUB_SHA"; then
             echo 'The queued template commit is outside the workflow branch history'
             exit 1
           fi
-          git checkout --detach "$TEMPLATE_VERSION"
-      - uses: actions/setup-node@v6
-        with:
-          node-version: '22'
-      - uses: pnpm/action-setup@v4
+          selected="$TEMPLATE_VERSION"
+          if [[ "$TEMPLATES_ONLY" == 'true' ]]; then
+            if [[ "$TARGET" != 'production' || "$GITHUB_REF" != 'refs/heads/main' || "$TEMPLATE_VERSION" != "$GITHUB_SHA" ]]; then
+              echo 'Template-only production publication must use the selected main commit'
+              exit 1
+            fi
+          fi
+          if [[ "$TARGET" == 'production' ]]; then
+            active="$(node admin/scripts/publish-storefront.mjs --active-template)"
+            if [[ -n "$active" ]]; then
+              if [[ ! "$active" =~ ^[0-9a-f]{40}$ ]] || ! git merge-base --is-ancestor "$active" "$GITHUB_SHA"; then
+                echo 'The active production template is outside the workflow branch history'
+                exit 1
+              fi
+              if git merge-base --is-ancestor "$TEMPLATE_VERSION" "$active"; then
+                selected="$active"
+              elif ! git merge-base --is-ancestor "$active" "$TEMPLATE_VERSION"; then
+                echo 'The active and queued production templates have diverged'
+                exit 1
+              fi
+            fi
+          fi
+          git checkout --detach "$selected"
+          echo "sha=$selected" >> "$GITHUB_OUTPUT"
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: '4.0.6'
@@ -59,12 +103,19 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --dir admin install --frozen-lockfile
       - run: pnpm run build:css
-      - name: Prepare and activate queued content
-        run: node admin/scripts/publish-storefront.mjs --drain
+      - name: Prepare and activate storefront release
+        run: |
+          if [[ "$TEMPLATES_ONLY" == 'true' ]]; then
+            node admin/scripts/publish-storefront.mjs --templates-only
+          else
+            node admin/scripts/publish-storefront.mjs --drain
+          fi
         env:
+          TEMPLATES_ONLY: ${{ inputs.templates_only }}
           JEKYLL_ENV: production
           STOREFRONT_TARGET: ${{ inputs.target }}
-          STOREFRONT_TEMPLATE_VERSION: ${{ inputs.template_version }}
+          STOREFRONT_TEMPLATE_VERSION: ${{ steps.template.outputs.sha }}
+          STOREFRONT_QUEUED_TEMPLATE_VERSION: ${{ inputs.template_version }}
           STUDIO_BRIDGE_URL: ${{ vars.STUDIO_BRIDGE_URL }}
           STUDIO_BRIDGE_SECRET: ${{ secrets.STUDIO_BRIDGE_SECRET }}
           STOREFRONT_R2_ENDPOINT: ${{ vars.STOREFRONT_R2_ENDPOINT }}
