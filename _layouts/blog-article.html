@@ -16,7 +16,7 @@ layout: default
       <div class="blog-article-header">
         <h1>{{ article.title | escape }}</h1>
         <p class="blog-article-lead">{{ article.summary | escape }}</p>
-        <p class="blog-article-meta"><span>{{ article.author | default: 'ENKA Electronics' | escape }}</span>
+        <p class="blog-article-meta"><span>{{ article.author | default: site.title | escape }}</span>
           <time datetime="{{ article.date }}">{{ article.date | split: '-' | reverse | join: '.' }}</time>
         </p>
       </div>
@@ -62,7 +62,7 @@ layout: default
   "datePublished": {{ article.date | jsonify }},
   "dateModified": {{ article.updated | default: article.date | jsonify }},
   {% if article.cover != empty %}"image": {{ article.cover | absolute_url | jsonify | replace: '<', '\u003c' }},{% endif %}
-  "author": { "@type": "{% if article.author != empty %}Person{% else %}Organization{% endif %}", "name": {{ article.author | default: 'ENKA Electronics' | jsonify | replace: '<', '\u003c' }} },
-  "publisher": { "@type": "Organization", "name": "ENKA Electronics", "url": {{ '/' | absolute_url | jsonify }} }
+  "author": { "@type": "{% if article.author == empty or article.author == site.title %}Organization{% else %}Person{% endif %}", "name": {{ article.author | default: site.title | jsonify | replace: '<', '\u003c' }} },
+  "publisher": { "@type": "Organization", "name": {{ site.title | jsonify }}, "url": {{ '/' | absolute_url | jsonify }} }
 }
 </script>

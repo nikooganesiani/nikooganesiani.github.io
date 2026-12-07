@@ -1,4 +1,4 @@
-# ENKA Electronics
+# ENKA Shop
 
 ## Стиль и UX
 

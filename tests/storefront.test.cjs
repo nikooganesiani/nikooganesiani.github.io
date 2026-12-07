@@ -193,9 +193,24 @@ test('Catalog and product cards work with blocked storage and escape untrusted c
   assert.ok(html.includes('&lt;script&gt;'));
   assert.ok(!html.includes('javascript:'));
   assert.ok(html.includes('/img/no-image.svg'));
-  const unavailable = context.window.createProductCardHTML({ ...product, stockStatus: 'out_of_stock' });
-  assert.match(unavailable, /<button type="button" disabled/);
   assert.equal(context.window.safeProductLink('javascript:alert(1)'), '/');
+});
+
+test('Static and live cards put pricing above the product link and omit purchase controls', () => {
+  const context = catalogContext();
+  vm.runInContext(read('assets/js/product/card.js'), context);
+  const pricedCards = [
+    read('_includes/homepage/product-card.html'),
+    context.window.createProductCardHTML(product),
+    context.window.createProductCardHTML({ ...product, stockStatus: 'out_of_stock' })
+  ];
+  for (const html of pricedCards) {
+    assert.match(html, /class="product-card-price [\s\S]*<del\b[\s\S]*<a href="[^"]+" class="product-name /);
+    assert.doesNotMatch(html, /ყიდვა|#inlineOrderForm|product-card-action|<button type="button" disabled/);
+  }
+  assert.match(pricedCards[2], /<span class="text-xs text-muted">არ არის მარაგში<\/span>/);
+  const unpriced = context.window.createProductCardHTML({ ...product, price: '' });
+  assert.match(unpriced, /ფასი ზუსტდება[\s\S]*class="product-name /);
 });
 
 test('Static and live cards advertise the same variants and keep other photos on demand', () => {

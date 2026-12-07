@@ -23,18 +23,16 @@
     const translate = value => window.enkaI18n?.t(value) || value;
     const text = translate(message);
     const favorite = action === 'fav';
-    const link = action?.type === 'link';
     const comparison = action?.type === 'compare';
-    const actionable = favorite || link || comparison;
+    const actionable = favorite || comparison;
     status.textContent = text;
     toast.textContent = text;
     toast.inert = !actionable;
-    toast.setAttribute('aria-label', favorite ? translate('რჩეულები') : link ? translate('პროდუქტის ბმული') : text);
+    toast.setAttribute('aria-label', favorite ? translate('რჩეულები') : text);
     toast.classList.toggle('cursor-pointer', actionable);
     toast.classList.add('show');
     toast.onclick = actionable ? () => {
       if (favorite) window.openFavorites?.(undefined, trigger);
-      if (link) window.showLinkModal?.(action.url, trigger);
       if (comparison) action.open(trigger);
       hide();
     } : null;

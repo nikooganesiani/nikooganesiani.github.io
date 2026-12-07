@@ -19,8 +19,8 @@
     {% endfor %}
   </div>
   {% if store_heroes.size > 1 %}
-  <button type="button" data-promo-step="-1" aria-label="წინა შეთავაზება">{% include icons.html name='chevron-left' size=20 %}</button>
-  <button type="button" data-promo-step="1" aria-label="შემდეგი შეთავაზება">{% include icons.html name='chevron-right' size=20 %}</button>
+  <button type="button" data-promo-step="-1" aria-label="წინა შეთავაზება">{% include icons.html name='chevron-left' size=24 %}</button>
+  <button type="button" data-promo-step="1" aria-label="შემდეგი შეთავაზება">{% include icons.html name='chevron-right' size=24 %}</button>
   <div data-promo-dots role="group" aria-label="აირჩიეთ შეთავაზება">
     {% for item in store_heroes %}<button type="button" data-promo-dot aria-label="{{ forloop.index }} / {{ store_heroes.size }} — {{ item.title[banner_locale] | default: item.title | escape }}" aria-current="{% if forloop.first %}true{% else %}false{% endif %}" tabindex="{% if forloop.first %}0{% else %}-1{% endif %}"></button>{% endfor %}
   </div>

@@ -1,5 +1,5 @@
 import { getLocale, t } from './studio-i18n.js';
-import { articleMatches, blogImage, blogLocales, blogPath, blockTypes, brandKey, emptyEdition, escapeBlog as e, newArticle, renderBlogBlocks, validSlug } from './blog-model.js';
+import { articleMatches, blogAuthor, blogImage, blogLocales, blogPath, blockTypes, brandKey, emptyEdition, escapeBlog as e, newArticle, renderBlogBlocks, validSlug } from './blog-model.js';
 
 const statuses = { draft: 'Черновик', published: 'Для сайта', archived: 'В архиве' };
 const panels = { content: 'Текст', placements: 'Размещение', settings: 'Настройки', preview: 'Предпросмотр' };
@@ -115,12 +115,12 @@ export function createBlogEditor({ state, markDirty, toast, confirmMessage, stud
       return;
     }
     list.innerHTML = `<div class="blog-list">
-      <div class="blog-list-labels" aria-hidden="true"><span>${l('Статья')}</span><span>${l('Статус')}</span><span>${l('Дата публикации')}</span><span></span></div>
+      <div class="blog-list-labels" aria-hidden="true"><span>${l('Статья')}</span><span>${l('Статус')}</span><span>${l('Дата публикации')}</span></div>
       ${results.map(article => `<a class="blog-row" href="#blog/${e(article.id)}" data-blog-open="${e(article.id)}">
         <span class="blog-row-main">${cover(article, 'blog-thumbnail')}<span><strong>${e(titleOf(article))}</strong>
           <small>${validSlug(article.slug) ? e(blogPath('ka', article.slug)) : ''}${article.homepage ? `<span class="blog-row-home">${l('На главной')}</span>` : ''}</small>
         </span></span>
-        ${statusBadge(article.status)}<span class="blog-row-date">${e(dateLabel(article.date) || '—')}</span>${icon('chevron-right')}</a>`).join('')}
+        ${statusBadge(article.status)}<span class="blog-row-date">${e(dateLabel(article.date) || '—')}</span></a>`).join('')}
     </div>`;
   }
 
@@ -354,7 +354,7 @@ export function createBlogEditor({ state, markDirty, toast, confirmMessage, stud
         : `<article class="blog-reading-preview blog-surface" data-size="${previewSize}" lang="${locale}">
           <header class="blog-article-hero${blogImage(article.cover) ? ' blog-article-hero--cover' : ''}">
             <div class="blog-article-header"><h1>${title}</h1><p class="blog-article-lead">${summary}</p>
-              <div class="blog-article-meta"><span>${e(article.author || 'ENKA Electronics')}</span>${date}</div></div>
+              <div class="blog-article-meta"><span>${e(blogAuthor(article.author))}</span>${date}</div></div>
             ${blogImage(article.cover) ? cover(article, 'blog-article-cover', value.coverAlt) : ''}
           </header>
           <div class="blog-article-body">${renderBlogBlocks(value.blocks)}</div></article>`}

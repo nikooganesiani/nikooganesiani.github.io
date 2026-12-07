@@ -100,6 +100,7 @@ test('Static generation makes localized article routes, sorts cards and removes 
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   fs.mkdirSync(path.join(root, '_data'));
   const article = liveArticle();
+  article.author = 'ENKA Electronics';
   article.cover = 'https://images.example/0ad4c817-c4e4-47ef-be7b-6d76ba7a9db3.webp';
   article.coverWidth = 1200;
   article.placements.categoryIds = ['kitchen'];
@@ -108,6 +109,7 @@ test('Static generation makes localized article routes, sorts cards and removes 
     blocks: [{ type: 'paragraph', text: 'Practical advice.' }, { type: 'heading', text: 'Check the **size**' },
       { type: 'heading', text: 'Check the *filter*' }] });
   const priority = liveArticle('priority-guide');
+  priority.author = 'Nino';
   priority.rank = 10;
   priority.homepage = false;
   const additionalSlugs = ['kettle-guide', 'mixer-guide', 'toaster-guide'];
@@ -119,6 +121,9 @@ test('Static generation makes localized article routes, sorts cards and removes 
   assert.equal(data.cards['coffee-guide'].editions.en.url, '/en/blog/coffee-guide/');
   assert.match(data.cards['coffee-guide'].coverSrcset, /-cover-v1-240\.webp 240w/);
   const page = data.pages['en-coffee-guide'];
+  assert.equal(page.author, 'ENKA Shop');
+  assert.equal(data.pages['ka-priority-guide'].author, 'Nino');
+  assert.equal(article.author, 'ENKA Electronics');
   assert.equal(page.cover, article.cover);
   assert.equal(page.products[0].id, 'a');
   assert.deepEqual(page.toc, [{ id: 'section-2', text: 'Check the size' }, { id: 'section-3', text: 'Check the filter' }]);

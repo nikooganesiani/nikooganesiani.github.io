@@ -117,7 +117,7 @@ export default {
         let xml = '<?xml version="1.0" encoding="UTF-8"?>\n';
         xml += '<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0">\n';
         xml += '  <channel>\n';
-        xml += '    <title>Enka Electronics</title>\n';
+        xml += '    <title>ENKA Shop</title>\n';
         xml += '    <link>https://enkaelectronics.com.ge</link>\n';
         xml += '    <description>Product feed for Google Merchant Center</description>\n';
 
@@ -153,7 +153,7 @@ export default {
         });
       } catch (err) {
         // В случае ошибки возвращаем пустой XML, чтобы Merchant Center не падал
-        const fallbackXml = '<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0">\n  <channel>\n    <title>Enka Electronics</title>\n    <link>https://enkaelectronics.com.ge</link>\n    <description>Product feed (temporary error)</description>\n  </channel>\n</rss>';
+        const fallbackXml = '<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0">\n  <channel>\n    <title>ENKA Shop</title>\n    <link>https://enkaelectronics.com.ge</link>\n    <description>ENKA Shop product feed (temporary error)</description>\n  </channel>\n</rss>';
         return new Response(fallbackXml, {
           status: 500,
           headers: { ...corsHeaders, "Content-Type": "application/xml; charset=utf-8" },

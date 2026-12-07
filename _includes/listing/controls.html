@@ -16,24 +16,24 @@
         min-h-9 px-[.4rem] text-accent text-[length:.8125rem] font-[650] cursor-pointer
         hover:underline">ყველას გასუფთავება</button>
   </div>
-  <div id="filtersBar" class="flex min-w-0 items-center gap-2 max-[700px]:w-full" hidden>
+  <div id="filtersBar" class="flex min-w-0 items-center gap-2 max-[700px]:w-full [.no-js_&]:hidden!"{% unless listing_preview_controls %} hidden{% endunless %}>
     <button id="mobileFilterBtn" type="button" class="listing-button listing-button--secondary listing-mobile-only
       {% include listing/button-secondary-classes.html %}
-      min-[1024px]:hidden max-[700px]:flex-1 max-[360px]:px-2" aria-haspopup="dialog" aria-controls="mobileFilterModal" aria-expanded="false">
+      min-[1024px]:hidden max-[700px]:flex-1 max-[360px]:px-2" aria-haspopup="dialog" aria-controls="mobileFilterModal" aria-expanded="false"{% if listing_preview_controls %} disabled{% endif %}>
       {% include icons.html name='sliders-horizontal' size=18 %}<span>ფილტრები</span><span id="mobileFilterDot" class="listing-filter-count
       min-w-[1.2rem] [padding:.1rem_.3rem] rounded-media text-white bg-brand text-xs tabular-nums" hidden></span>
     </button>
-    <details id="sortMenu" class="group relative min-w-0 max-[700px]:flex-1">
+    <details id="sortMenu" class="group relative min-w-0 max-[700px]:flex-1 inert:opacity-55"{% if listing_preview_controls %} inert{% endif %}>
       <summary id="sortSelect" class="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-control border border-line bg-canvas px-3 text-sm font-medium hover:border-accent group-open:border-accent group-open:[&>svg]:rotate-180 [&::-webkit-details-marker]:hidden">
         <span class="sr-only">პროდუქტების დალაგება</span>
         <span class="flex min-w-0 items-center gap-1 min-[701px]:hidden" aria-hidden="true">
           <span id="listingSortCompact" class="truncate">დალაგება</span>
           {% include icons.html name='arrow-right' size=14 id='listingSortDirection' class='data-[direction=asc]:-rotate-90 data-[direction=desc]:rotate-90' hidden=true %}
         </span>
-        <span id="listingSortFull" class="sr-only min-[701px]:not-sr-only">დალაგება</span>
+        <span id="listingSortFull" class="sr-only min-[701px]:not-sr-only">{% if listing_preview_controls %}რეკომენდებული{% else %}დალაგება{% endif %}</span>
         {% include icons.html name='chevron-down' size=16 %}
       </summary>
-      <fieldset class="absolute end-0 top-full z-40 mt-1.5 w-max min-w-full max-w-[min(85vw,20rem)] rounded-[calc(var(--radius-control)_+_--spacing(1.5))] corner-smooth bg-canvas p-1.5 shadow-lg">
+      <fieldset class="absolute end-0 top-full z-40 mt-1.5 w-max min-w-full max-w-[min(85vw,20rem)] rounded-[calc(var(--radius-control)_+_--spacing(1.5))] bg-canvas p-1.5 shadow-lg">
         <legend class="sr-only">პროდუქტების დალაგება</legend>
         {% assign sort_keys = 'default,price-asc,price-desc,discount-desc,name-asc,name-desc' | split: ',' %}
         {% assign sort_names = 'რეკომენდებული|ფასი: ზრდადობით|ფასი: კლებადობით|უდიდესი ფასდაკლება|დასახელება: ა-ჰ|დასახელება: ჰ-ა' | split: '|' %}

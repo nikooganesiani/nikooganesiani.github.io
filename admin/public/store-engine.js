@@ -4,6 +4,7 @@
   const idOK = value => typeof value === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,149}$/.test(value) && !['__proto__', 'constructor', 'prototype'].includes(value);
   const titleOK = value => plain(value) && typeof value.ka === 'string' && value.ka.trim() && Object.entries(value).every(([key, text]) => ['ka', 'ru', 'en'].includes(key) && typeof text === 'string' && text.length <= 30000);
   const text = (value, locale = 'ka') => value?.[locale]?.trim() || value?.ka || '';
+  const shopName = value => value === 'ENKA Electronics' ? 'ENKA Shop' : value;
   const safeLink = value => {
     if (typeof value !== 'string' || value.length > 2000 || /[\s\\\u0000-\u001f<>"']/.test(value)) return false;
     if (/^\/(?!\/)/.test(value)) return true;
@@ -300,5 +301,5 @@
     return { ...store, strings };
   }
 
-  globalThis.EnkaStoreEngine = { text, active, matches, campaignPrice, applyProducts, structure, rows, validate, productCategoryErrors, storeTextErrors, bannerErrors, safeLink, safeImage, categoryAppearance, campaignAppearance, subcategoryProducts, subcategoryImage, migrateBanners, banners, bannerOffers, priorityBanner, renameSection, resolveSection, homeTypes, homeSingletons, homeLimit, defaultHome, homeLayout, homeProducts, detachHomeSource, storefrontSettings };
+  globalThis.EnkaStoreEngine = { text, shopName, active, matches, campaignPrice, applyProducts, structure, rows, validate, productCategoryErrors, storeTextErrors, bannerErrors, safeLink, safeImage, categoryAppearance, campaignAppearance, subcategoryProducts, subcategoryImage, migrateBanners, banners, bannerOffers, priorityBanner, renameSection, resolveSection, homeTypes, homeSingletons, homeLimit, defaultHome, homeLayout, homeProducts, detachHomeSource, storefrontSettings };
 })();

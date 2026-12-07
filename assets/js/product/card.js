@@ -31,7 +31,7 @@
     /**
      * Генерация HTML карточки товара
      */
-    window.createProductCardHTML = function (p, prefix = 'sim', purchaseLabel = 'ყიდვა') {
+    window.createProductCardHTML = function (p, prefix = 'sim') {
         if (!p || typeof p !== 'object') return '';
 
         if (!p.id) return '';
@@ -56,8 +56,9 @@
         // Расчет скидки
         const oldVal = parsePrice(p.oldPrice);
         const newVal = parsePrice(p.price);
-        const available = window.isProductAvailable(p);
-        const buttonLabel = available ? escapeHtml(purchaseLabel) : 'არ არის მარაგში';
+        const stockLabel = window.productStock(p.stockStatus) === 'in_stock'
+            ? ''
+            : '<span class="text-xs text-muted">არ არის მარაგში</span>';
         let discountBadge = '';
 
         if (oldVal > newVal && newVal > 0) {
@@ -86,10 +87,10 @@
             <div class="product-card-media relative w-full aspect-square rounded-media overflow-hidden">
                 ${discountBadge}
 
-                <button type="button" class="btn-fav-card card-hover-action absolute end-1.5 top-1.5 z-10 size-11 items-center justify-center rounded-full bg-white text-slate-600 cursor-pointer hover:text-[#bd263b] [&.active]:text-[#bd263b] [&.active_svg]:fill-current" aria-pressed="false" aria-label="დამატება რჩეულებში: ${safeName}" title="დამატება რჩეულებში" onclick="toggleFav(event, this)">
+                <button type="button" class="btn-fav-card card-hover-action absolute end-1.5 top-1.5 z-10 size-11 items-center justify-center rounded-full cursor-pointer [&.active_svg]:fill-current" aria-pressed="false" aria-label="დამატება რჩეულებში: ${safeName}" title="დამატება რჩეულებში" onclick="toggleFav(event, this)">
                     ${window.EnkaIcons?.render('heart', 18, 'auto', '') || ''}
                 </button>
-                <button type="button" class="cursor-pointer card-hover-action card-compare-action absolute end-1.5 top-13.5 z-10 size-11 items-center justify-center rounded-full bg-white text-slate-600" data-compare-toggle="${safeId}" aria-pressed="${window.enkaCompare?.has(rawId) === true}" aria-label="შედარება" title="შედარება">
+                <button type="button" class="cursor-pointer card-hover-action card-compare-action absolute end-1.5 top-13.5 z-10 size-11 items-center justify-center rounded-full" data-compare-toggle="${safeId}" aria-pressed="${window.enkaCompare?.has(rawId) === true}" aria-label="შედარება" title="შედარება">
                     ${window.EnkaIcons?.render('compare', 18, 'auto', '') || ''}
                 </button>
 
@@ -120,11 +121,6 @@
             <!-- Информация о товаре -->
             <div class="flex min-w-0 flex-1 flex-col gap-2 pt-3">
 
-                <!-- Название до двух строк -->
-                <a href="${productUrl}" class="product-name line-clamp-2 h-[2lh] wrap-anywhere text-[length:13px] leading-snug font-[550] text-ink no-underline underline-offset-4 hover:text-accent hover:underline focus-visible:text-accent focus-visible:underline" title="${safeName}" draggable="false">
-                    ${safeName}
-                </a>
-
                 <!-- Блок цены -->
                 <div class="flex min-h-6 flex-wrap items-baseline gap-x-2 gap-y-0.5">
                     ${newVal > 0 ? `
@@ -135,9 +131,11 @@
                     ` : ''}
                 </div>
 
-                <${available ? 'a href="' + productUrl + '#inlineOrderForm"' : 'button type="button" disabled'} class="product-card-action mt-auto motion-safe:transition-colors ${available ? 'bg-brand text-white hover:bg-brand-dark' : 'border-line bg-surface text-muted'}" aria-label="${buttonLabel}: ${safeName}">
-                    ${buttonLabel}
-                </${available ? 'a' : 'button'}>
+                <!-- Название до двух строк -->
+                <a href="${productUrl}" class="product-name line-clamp-2 h-[2lh] wrap-anywhere text-[length:13px] leading-snug font-[550] text-ink no-underline underline-offset-4 hover:text-accent hover:underline focus-visible:text-accent focus-visible:underline" title="${safeName}" draggable="false">
+                    ${safeName}
+                </a>
+                ${stockLabel}
             </div>
         </div>`;
     };

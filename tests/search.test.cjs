@@ -10,9 +10,9 @@ function harness({ mobile = false, search = '', storage = new Map() } = {}) {
   class Element {
     constructor(tag = 'div', id = '') {
       this.tagName = tag.toUpperCase(); this.id = id; this.children = [];
-      this.events = {}; this.attrs = new Map(); this.style = {}; this.value = '';
+      this.events = {}; this.attrs = new Map(); this.style = { setProperty() {} }; this.value = '';
       const classes = new Set();
-      this.classList = { toggle(name, force) { if (force) classes.add(name); else classes.delete(name); }, remove(name) { classes.delete(name); }, contains: name => classes.has(name) };
+      this.classList = { add(name) { classes.add(name); }, toggle(name, force) { if (force) classes.add(name); else classes.delete(name); }, remove(name) { classes.delete(name); }, contains: name => classes.has(name) };
     }
     append(...nodes) {
       for (const node of nodes) {
@@ -22,7 +22,7 @@ function harness({ mobile = false, search = '', storage = new Map() } = {}) {
     }
     replaceChildren(...nodes) { this.children = []; this.append(...nodes); }
     contains(node) { return this === node || this.children.some(child => child.contains(node)); }
-    closest(selector) { return (selector === 'form' && this.tagName === 'FORM') || (selector === '.modal' && this.tagName === 'MODAL') || (selector === '[aria-controls="searchModalMobile"]' && this.getAttribute('aria-controls') === 'searchModalMobile') ? this : this.parentElement?.closest(selector) || null; }
+    closest(selector) { return (selector === 'form' && this.tagName === 'FORM') || (selector === '.header-inner' && this.id === 'header') ? this : this.parentElement?.closest(selector) || null; }
     setAttribute(key, value) { this.attrs.set(key, String(value)); }
     getAttribute(key) { return this.attrs.get(key) ?? null; }
     removeAttribute(key) { this.attrs.delete(key); }
@@ -48,17 +48,18 @@ function harness({ mobile = false, search = '', storage = new Map() } = {}) {
     querySelector(selector) { return this.querySelectorAll(selector)[0] || null; }
     getBoundingClientRect() { return { top: 100, height: 48 }; }
   }
-  const root = new Element(mobile ? 'modal' : 'form');
-  const scope = mobile ? new Element('form') : root;
-  if (mobile) root.append(scope);
-  const input = new Element('input', mobile ? 'mobileSearchInput' : 'searchInput');
-  const results = new Element('div', mobile ? 'mobileSearchResults' : 'desktopSearchResults');
+  const header = new Element('div', 'header');
+  const root = new Element('form');
+  header.append(root);
+  const input = new Element('input', 'searchInput');
+  const results = new Element('div', 'desktopSearchResults');
   results.hidden = true;
-  const clear = new Element('button', mobile ? 'mobileSearchClear' : 'desktopSearchClear');
-  const submit = new Element('button', mobile ? 'mobileSearchBtn' : 'desktopSearchBtn');
-  scope.append(input, clear, submit, results);
+  const clear = new Element('button', 'desktopSearchClear');
+  const submit = new Element('button', 'desktopSearchBtn');
+  const close = new Element('button', 'headerSearchClose');
+  root.append(close, input, clear, submit, results);
   const outside = new Element('button');
-  const nodes = [input, results, clear, submit];
+  const nodes = [input, results, clear, submit, close];
   document = new Element('document');
   document.activeElement = outside;
   document.getElementById = id => nodes.find(node => node.id === id) || null;
@@ -69,6 +70,7 @@ function harness({ mobile = false, search = '', storage = new Map() } = {}) {
   const pending = [];
   const destinations = [];
   const window = { location: { search, assign: value => destinations.push(value) }, innerHeight: 800, addEventListener() {},
+    matchMedia: () => ({ matches: mobile, addEventListener() {} }),
     localStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) },
     fetchCatalogCached: () => new Promise((resolve, reject) => pending.push({ resolve, reject })) };
   const context = vm.createContext({ document, window, URLSearchParams, setTimeout: fn => { timers.set(++timerId, fn); return timerId; }, clearTimeout: id => timers.delete(id) });
@@ -80,7 +82,7 @@ function harness({ mobile = false, search = '', storage = new Map() } = {}) {
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../assets/js/main/search.js'), 'utf8'), context);
   document.fire('DOMContentLoaded');
   const flush = async () => { await Promise.resolve(); await Promise.resolve(); };
-  return { document, input, results, clear, submit, root, scope, outside, pending, destinations,
+  return { document, input, results, clear, submit, close, header, root, scope: root, outside, pending, destinations,
     async runTimers() { const tasks = [...timers.values()]; timers.clear(); tasks.forEach(fn => fn()); await flush(); },
     type(value) { input.focus(); input.value = value; input.fire('input'); },
     async resolve(index, products = [{ id: 'sokany', name: 'Sokany', price: 79 }]) { pending[index].resolve({ products }); await flush(); },
@@ -127,7 +129,7 @@ test('Escape and focus leaving the search invalidate pending work', async () => 
   }
 });
 
-test('Keyboard navigation enters results, returns to the field, and consumes only the first Escape', async () => {
+test('Keyboard navigation enters results and Escape closes mobile search with focus on submit', async () => {
   const h = harness({ mobile: true }); h.type('sokany'); await h.runTimers(); await h.resolve(0);
   h.input.fire('keydown', { key: 'ArrowDown' });
   assert.equal(h.results.hidden, false);
@@ -136,23 +138,25 @@ test('Keyboard navigation enters results, returns to the field, and consumes onl
   const escape = h.results.fire('keydown', { key: 'Escape' });
   assert.equal(escape.stopped, true);
   assert.equal(h.results.hidden, true);
+  assert.equal(h.document.activeElement, h.submit);
+  assert.equal(h.header.classList.contains('search-expanded'), false);
   assert.equal(h.input.fire('keydown', { key: 'Escape' }).stopped, undefined);
 });
 
-test('Closing the mobile dialog prevents a late result from repopulating it', async () => {
+test('Closing the expanded mobile search prevents a late result from repopulating it', async () => {
   const h = harness({ mobile: true }); h.type('sokany'); await h.runTimers();
-  h.root.fire('modal:close');
+  assert.equal(h.header.classList.contains('search-expanded'), true);
+  h.close.fire('click');
   const contentBeforeResponse = [...h.results.children];
   await h.resolve(0);
   assert.equal(h.results.hidden, true);
   assert.deepEqual(h.results.children, contentBeforeResponse);
 });
 
-test('The click that opens a prefilled mobile dialog does not cancel its search', async () => {
-  const h = harness({ mobile: true });
-  h.type('sokany');
-  h.outside.setAttribute('aria-controls', 'searchModalMobile');
-  h.document.fire('click', { target: h.outside });
+test('An outside button can focus the prefilled mobile search on click', async () => {
+  const h = harness({ mobile: true, search: '?result=sokany' });
+  h.document.fire('pointerdown', { composedPath: () => [h.outside, h.document] });
+  h.input.focus();
   await h.runTimers();
   assert.equal(h.pending.length, 1);
   await h.resolve(0);

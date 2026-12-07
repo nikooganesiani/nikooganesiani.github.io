@@ -120,7 +120,7 @@ test('Facets preserve URL state and combine search scope, OR selections, availab
 });
 
 // A minimal DOM exercises async loading, UI events, history, pagination and staged mobile filters.
-function harness({ mode = 'category', search = '', blockedStorage = false, width = 390, indexed = false } = {}) {
+function harness({ mode = 'category', search = '', blockedStorage = false, width = 390, indexed = false, preview = false } = {}) {
   let document;
   class Element {
     constructor(tag = 'div', id = '') { this.tagName = tag; this.id = id; this.children = []; this.dataset = {}; this.attributes = {}; this.style = {}; this.listeners = {}; this.value = ''; this.textContent = ''; this.hidden = false; this.classes = new Set();
@@ -187,6 +187,12 @@ function harness({ mode = 'category', search = '', blockedStorage = false, width
     ...(mode === 'search' ? ['searchResultsGrid', 'listingSearchInput', 'listingSearchTitle', 'listingSearchForm', 'listingDiscovery'] : ['catalogContainer'])
   ];
   const nodes = Object.fromEntries(ids.map(id => [id, new Element('div', id)]));
+  if (preview) {
+    nodes.listingFacets.inert = true;
+    nodes.sortMenu.inert = true;
+    nodes.mobileFilterBtn.disabled = true;
+    nodes.catalogContainer.insertAdjacentHTML('beforeend', 'CARD[item-1]');
+  }
   const preset = new Element('button');
   preset.className = 'price-preset-btn'; preset.dataset = { min: '', max: '50' };
   nodes.listingPriceForm.append(nodes.minPrice, nodes.maxPrice);
@@ -242,6 +248,25 @@ function harness({ mode = 'category', search = '', blockedStorage = false, width
     refreshPrices(products) { handlers['enka:prices-change']({ detail: { products } }); },
     closeModal: window.closeAppModal };
 }
+
+test('Prepared categories keep the initial controls visible and enable them when the facets arrive', async () => {
+  const h = harness({ indexed: true, preview: true });
+  assert.equal(h.nodes.filtersBar.hidden, false);
+  assert.equal(h.nodes.listingSidebar.hidden, false);
+  assert.equal(h.nodes.gridToggleBtn.hidden, false);
+  assert.equal(h.nodes.listingFacets.inert, true);
+  assert.equal(h.nodes.sortMenu.inert, true);
+  assert.equal(h.nodes.mobileFilterBtn.disabled, true);
+  assert.equal(h.grid.firstElementChild.dataset.productId, 'item-1');
+
+  await h.replyPage([{ id: 'item-1', name: 'Item 1', price: 10 }, { id: 'item-2', name: 'Item 2', price: 20 }], { total: 2 });
+  assert.equal(h.nodes.filtersBar.hidden, false);
+  assert.equal(h.nodes.listingSidebar.hidden, false);
+  assert.equal(h.nodes.listingFacets.inert, false);
+  assert.equal(h.nodes.sortMenu.inert, false);
+  assert.equal(h.nodes.mobileFilterBtn.disabled, false);
+  assert.ok(h.grid.children.every(card => !card.classList.contains('listing-result-enter')));
+});
 
 test('Both listings recover from failed loading, clear busy state and preserve route filters on retry', async () => {
   for (const mode of ['category', 'search']) {

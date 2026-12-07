@@ -89,7 +89,6 @@
     color: inherit;
     text-decoration: none;
     border-radius: var(--radius-media, .75rem);
-    corner-shape: var(--store-corner-shape);
   }
   .blog-card-media {
     position: relative;
@@ -97,7 +96,6 @@
     aspect-ratio: 3 / 2;
     overflow: hidden;
     border-radius: var(--radius-media, .75rem);
-    corner-shape: var(--store-corner-shape);
     background: var(--color-surface);
   }
   .blog-card-cover {
@@ -211,7 +209,6 @@
     aspect-ratio: 3 / 2;
     object-fit: cover;
     border-radius: var(--radius-card, 1rem);
-    corner-shape: var(--store-corner-shape);
     background: var(--color-surface);
   }
   .blog-article-reading {
@@ -276,7 +273,7 @@
   .blog-article-body li::marker { color: var(--color-muted); }
   .blog-article-body a { color: var(--color-accent-strong, var(--color-accent)); text-decoration: underline; text-underline-offset: .2em; }
   .blog-article-body blockquote { border-inline-start: 2px solid var(--color-accent); padding: .2em 0 .2em 1em; }
-  .blog-article-body figure img { width: auto; max-height: 38rem; max-width: 100%; border-radius: var(--radius-media, .75rem); corner-shape: var(--store-corner-shape); }
+  .blog-article-body figure img { width: auto; max-height: 38rem; max-width: 100%; border-radius: var(--radius-media, .75rem); }
   .blog-article-body figcaption { margin-block-start: .45rem; color: var(--color-muted); font-size: .85em; }
 
   .blog-related-products, .blog-article-footer {
@@ -293,12 +290,11 @@
     min-height: 48px;
     padding-block: .35rem;
     border-radius: var(--radius-control, .5rem);
-    corner-shape: var(--store-corner-shape);
     font-size: .91rem;
     font-weight: 550;
     overflow-wrap: anywhere;
   }
-  .blog-related-products img { width: 44px; height: 44px; object-fit: contain; flex: none; border-radius: var(--radius-detail, .25rem); corner-shape: var(--store-corner-shape); background: #fff; }
+  .blog-related-products img { width: 44px; height: 44px; object-fit: contain; flex: none; border-radius: var(--radius-detail, .25rem); background: #fff; }
   .blog-article-footer { padding-block-start: .65rem; }
 
   :is(.blog-card a, .blog-carousel-arrow, .blog-heading-link, .blog-text-link, .blog-language-links a, .blog-toc a, .blog-toc-mobile :is(a, summary), .blog-more summary, .blog-related-products a):focus-visible {

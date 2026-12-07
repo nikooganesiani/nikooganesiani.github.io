@@ -13,6 +13,7 @@ async function buildStoreContent(data, root = process.cwd(), now = Date.now()) {
   if (store) {
     const errors = engine.validate(store, data.products);
     if (errors.length) throw Error('Invalid published store: ' + errors.join('; '));
+    store.company.name = engine.shopName(store.company.name);
   }
   if (fs.existsSync(directory)) {
     const fallback = JSON.parse(fs.readFileSync(path.join(__dirname, '../admin/public/store-icons.json'), 'utf8'));

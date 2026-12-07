@@ -18,6 +18,7 @@ export const validSlug = value => typeof value === 'string' && /^[a-z0-9]+(?:-[a
   && !/^(?:index|aux|con|prn|nul|com[0-9]|lpt[0-9])$/.test(value);
 export const blogImage = value => engine.safeImage(value) && (/^https:\/\//i.test(value) || /^\/(?:img\/|media\/)/.test(value));
 export const authorLink = value => engine.safeLink(value);
+export const blogAuthor = value => engine.shopName(value) || 'ENKA Shop';
 const validDate = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
 
 export function newArticle() {

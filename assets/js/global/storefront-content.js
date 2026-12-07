@@ -22,8 +22,9 @@
     globalThis.EnkaStoreVisuals.apply(list);
   }
   function contacts(store) {
-    const before=window.ENKA_COMPANY || {};const after=store.company;
-    if(!after)return;
+    if (!store.company) return;
+    const before = window.ENKA_COMPANY || {};
+    const after = { ...store.company, name: engine.shopName(store.company.name) };
     const replacements=Object.keys(after).filter(key=>before[key] && before[key]!==after[key]).sort((a,b)=>before[b].length-before[a].length);
     if(replacements.length){
       const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
@@ -72,8 +73,8 @@
       <div class="sr-only" data-promo-status aria-live="polite" aria-atomic="true"></div>
       <div data-promo-track>${slides}</div>
       ${offers.length > 1 ? `
-        <button type="button" data-promo-step="-1" aria-label="${esc(t('წინა შეთავაზება'))}">${window.EnkaIcons.render('chevron-left', 20)}</button>
-        <button type="button" data-promo-step="1" aria-label="${esc(t('შემდეგი შეთავაზება'))}">${window.EnkaIcons.render('chevron-right', 20)}</button>
+        <button type="button" data-promo-step="-1" aria-label="${esc(t('წინა შეთავაზება'))}">${window.EnkaIcons.render('chevron-left', 24)}</button>
+        <button type="button" data-promo-step="1" aria-label="${esc(t('შემდეგი შეთავაზება'))}">${window.EnkaIcons.render('chevron-right', 24)}</button>
         <div data-promo-dots role="group" aria-label="${esc(t('აირჩიეთ შეთავაზება'))}">${dots}</div>` : ''}`;
     anchor.append(root);
     globalThis.EnkaStoreVisuals.apply(root);

@@ -8,13 +8,13 @@
 {% if is_product_page %}
     {% case page_locale %}
         {% when 'ru' %}
-            {% assign product_title_suffix = 'с бесплатной доставкой • ENKA Electronics' %}
+            {% assign product_title_suffix = 'с бесплатной доставкой • ' | append: site.title %}
             {% assign product_description_prefix = 'Бесплатная доставка по Тбилиси и всей Грузии. Оплата при получении.' %}
         {% when 'en' %}
-            {% assign product_title_suffix = 'with free delivery • ENKA Electronics' %}
+            {% assign product_title_suffix = 'with free delivery • ' | append: site.title %}
             {% assign product_description_prefix = 'Free delivery in Tbilisi and throughout Georgia. Pay on delivery.' %}
         {% else %}
-            {% assign product_title_suffix = 'უფასო მიწოდებით • ENKA Electronics' %}
+            {% assign product_title_suffix = 'უფასო მიწოდებით • ' | append: site.title %}
             {% assign product_description_prefix = 'უფასო მიწოდება თბილისში და მთელ საქართველოში. გადახდა მიღებისას.' %}
     {% endcase %}
     {% assign product_meta_description = seo_description | strip_html | strip | prepend: ' ' | prepend: product_description_prefix | strip %}
@@ -26,7 +26,7 @@
         {% assign seo_subcategory = seo_category.subs | where: 'id', page.listing_subcategory | first %}
         {% assign seo_title = seo_subcategory.name | default: seo_title %}
     {% endif %}
-    {% capture seo_description %}{{ seo_title }} — ტექნიკის ონლაინ მაღაზია. უფასო მიწოდება საქართველოში და გადახდა მიღებისას.{% endcapture %}
+    {% capture seo_description %}{{ seo_title }} — {{ site.title }}. უფასო მიწოდება საქართველოში და გადახდა მიღებისას.{% endcapture %}
 {% endif %}
 <head>
     <meta charset="UTF-8">
@@ -54,15 +54,16 @@
     {% else %}
     <link rel="stylesheet" href="{{ '/assets/css/style.css' | relative_url }}">
     {% endif %}
+    <link rel="preload" href="/fonts/GoogleSansVariableCore-v1.woff2" as="font" type="font/woff2" crossorigin>
     {% if page.robots %}<meta name="robots" content="{{ page.robots | escape }}">{% endif %}
     <link rel="canonical" href="{{ page.canonical_path | default: page.url | absolute_url }}">
     {% if page.blog_alternates %}
     {% for alternate in page.blog_alternates %}<link rel="alternate" hreflang="{{ alternate[0] }}" href="{{ alternate[1] | absolute_url }}" data-blog-alternate>{% endfor %}
     <link rel="alternate" hreflang="x-default" href="{{ page.blog_alternates.ka | absolute_url }}">
     {% endif %}
-    <meta property="og:site_name" content="ENKA Electronics">
+    <meta property="og:site_name" content="{{ site.title | escape }}">
     <meta property="og:type" content="{% if is_product_page %}product{% elsif page.blog_id %}article{% else %}website{% endif %}">
-    <meta property="og:title" content="{{ seo_title | escape }} — ENKA Electronics"{% if is_product_page %} data-catalog-content{% elsif page.blog_locale %} translate="no"{% endif %}>
+    <meta property="og:title" content="{{ seo_title | escape }} — {{ site.title | escape }}"{% if is_product_page %} data-catalog-content{% elsif page.blog_locale %} translate="no"{% endif %}>
     <meta property="og:description" content="{{ seo_description | strip_html | escape }}"{% if is_product_page %} data-catalog-content{% elsif page.blog_locale %} translate="no"{% endif %}>
     <meta property="og:url" content="{{ page.url | absolute_url }}">
     <meta property="og:image" content="{% if is_product_page %}{{ first_product_img | absolute_url | escape }}{% else %}{{ page.blog_cover | default: '/img/logohead.webp' | absolute_url | escape }}{% endif %}">
@@ -89,11 +90,11 @@
         {%- if is_product_page -%}
             {{ product_name | default: seo_title | escape }} {{ product_title_suffix | escape }}
         {%- elsif page.name and is_file == false -%}
-            {{ page.name | escape }} – ENKA Electronics
+            {{ page.name | escape }} – {{ site.title | escape }}
         {%- elsif seo_title -%}
-            {{ seo_title | escape }} – ENKA Electronics
+            {{ seo_title | escape }} – {{ site.title | escape }}
         {%- else -%}
-            ENKA Electronics
+            {{ site.title | escape }}
         {%- endif -%}
     </title>
     {% if is_product_page %}
@@ -104,7 +105,6 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg">
     <link rel="preconnect" href="https://img.enkashop.ge" crossorigin>
     {{ lcp_preload }}
-    <link rel="preload" href="/fonts/GoogleSansVariableCore-v1.woff2" as="font" type="font/woff2" crossorigin fetchpriority="low" media="(hover: hover) and (pointer: fine)">
     <script src="{{ '/assets/js/global/privacy.js' | relative_url }}" defer></script>
     <script id="enka-google-analytics" data-measurement-id="{{ site.google_analytics_id | escape }}"{% if page.is_home %} data-enka-home{% endif %} src="{{ '/assets/js/global/google-analytics.js' | relative_url }}" defer></script>
     <script src="/capi.js" defer></script>

@@ -332,7 +332,7 @@
           '">' +
           '<a href="' +
           escapeHtml(href) +
-          '" tabindex="-1" aria-hidden="true" class="shrink-0 w-16 h-16 self-start rounded-[calc(var(--radius-card)_-_--spacing(3))] corner-smooth bg-[color:light-dark(var(--color-slate-50),var(--color-night-surface))] overflow-hidden flex items-center justify-center">' +
+          '" tabindex="-1" aria-hidden="true" class="shrink-0 w-16 h-16 self-start rounded-[calc(var(--radius-card)_-_--spacing(3))] bg-[color:light-dark(var(--color-slate-50),var(--color-night-surface))] overflow-hidden flex items-center justify-center">' +
           (img
             ? '<img src="' + escapeHtml(img) + '" alt="" width="64" height="64" loading="lazy" class="w-full h-full object-contain">'
             : '') +
@@ -352,7 +352,7 @@
             : '') +
           '</div>' +
           '</a>' +
-          '<button type="button" class="inline-flex items-center justify-center [flex:0_0_44px] w-11 h-11 p-0 border-0 rounded-full text-[color:light-dark(#5b6573,var(--color-night-copy))] bg-[color:light-dark(#f3f5f7,var(--color-night-surface))] cursor-pointer [transition:background-color_150ms,_color_150ms] active:bg-[color:light-dark(#e3e8ee,var(--color-night-blue))] [@media(hover:_hover)]:hover:text-[color:light-dark(#202a37,var(--color-night-ink))] [@media(hover:_hover)]:hover:bg-[color:light-dark(#e9edf2,var(--color-night-blue))]" data-fav-remove="' +
+          '<button type="button" class="inline-flex items-center justify-center shrink-0 size-11 rounded-control bg-transparent text-muted cursor-pointer motion-safe:transition-colors" data-fav-remove="' +
           index +
           '" aria-label="წაშლა რჩეულებიდან: ' + name + '">' + (window.EnkaIcons?.render('close', 18, 'auto', '') || '') + '</button>' +
           '</div>'

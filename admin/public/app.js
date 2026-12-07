@@ -9,7 +9,7 @@ import { publicationRetryDue } from './publication-state.js';
 import './card-images.js';
 
 initStudioLanguage();
-const { originalName, validWidth, variantWidths, animatedWebP } = globalThis.EnkaCardImages;
+const { originalName, validWidth, variantWidths, animatedWebP, srcset } = globalThis.EnkaCardImages;
 
 const $ = selector => document.querySelector(selector);
 const $$ = selector => [...document.querySelectorAll(selector)];
@@ -60,6 +60,8 @@ let pricingAttempt;
 let catalogAttempt;
 let catalogRequest;
 let catalogSearchTimer;
+let productDialogTrigger;
+let unstartedProduct;
 const publicationStorageKey = 'enka.studio.publication';
 
 function setPublication(publication) {
@@ -104,12 +106,21 @@ function watchPublication(id) {
   }, 3500);
 }
 
-function toast(message, error = false) { clearTimeout(toastTimer); $('#toast').textContent = t(message); $('#toast').classList.toggle('error', error); $('#toast').hidden = false; toastTimer = setTimeout(() => { $('#toast').hidden = true; }, error ? 8500 : 4300); }
+function toast(message, error = false) {
+  clearTimeout(toastTimer);
+  const target = $('#toast');
+  const dialog = $$('dialog[open]').at(-1);
+  if (target.parentElement !== (dialog || document.body)) (dialog || document.body).append(target);
+  target.textContent = t(message);
+  target.classList.toggle('error', error);
+  target.hidden = false;
+  toastTimer = setTimeout(() => { target.hidden = true; }, error ? 8500 : 4300);
+}
 function showAlert(message) {
   const target = $('#connection-alert');
   target.replaceChildren();
   target.append(document.createTextNode(t(message) + ' '));
-  const button = document.createElement('button'); button.className = 'text-button'; button.textContent = t('Загрузить свежую версию'); button.onclick = () => reloadCatalog(); target.append(button); target.hidden = false;
+  const button = document.createElement('button'); button.className = 'text-button'; button.textContent = t('Загрузить свежую версию'); button.onclick = () => state.server ? reloadCatalog() : initializeStudio(); target.append(button); target.hidden = false;
 }
 async function api(route, options = {}) {
   const response = await fetch(route, { credentials: 'same-origin', ...options, headers: { ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...options.headers } });
@@ -119,7 +130,11 @@ async function api(route, options = {}) {
 }
 async function busy(message, operation) {
   if (state.busy) return;
-  state.busy = true; $('#busy-text').textContent = message; $('#busy-overlay').hidden = false;
+  state.busy = true;
+  const overlay = $('#busy-overlay');
+  const dialog = $$('dialog[open]').at(-1);
+  (dialog || document.body).append(overlay);
+  $('#busy-text').textContent = message; overlay.hidden = false;
   const controls = [...$$('dialog[open] input, dialog[open] textarea, dialog[open] select, dialog[open] button')].filter(control => !control.disabled);
   controls.forEach(control => { control.disabled = true; }); updateSavebar();
   try { return await operation(); }
@@ -135,7 +150,7 @@ async function busy(message, operation) {
     if (error.status === 409) showAlert(error.message);
     throw error;
   }
-  finally { state.busy = false; $('#busy-overlay').hidden = true; controls.forEach(control => { if (control.isConnected) control.disabled = false; }); updateSavebar(); }
+  finally { state.busy = false; overlay.hidden = true; controls.forEach(control => { if (control.isConnected) control.disabled = false; }); updateSavebar(); }
 }
 function confirmMessage(title, text, label = t('Продолжить')) {
   return new Promise(resolve => {
@@ -147,18 +162,27 @@ function confirmMessage(title, text, label = t('Продолжить')) {
   });
 }
 function download(value, name) { const url = URL.createObjectURL(new Blob([JSON.stringify(value, null, 2)], { type: 'application/json' })); const link = document.createElement('a'); link.href = url; link.download = name; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); }
-function markDirty() { state.dirty = true; updateSavebar(); }
+function markDirty() {
+  if (unstartedProduct && state.product === unstartedProduct) {
+    state.document.catalog.products.unshift(unstartedProduct);
+    unstartedProduct = null;
+    const removeButton = $('#delete-product');
+    if (removeButton) removeButton.hidden = false;
+  }
+  state.dirty = true;
+  updateSavebar();
+}
 function updateSavebar() {
   if (!state.server) return;
   $('#save-draft').disabled = !state.dirty || state.busy;
   $('#review-publish').disabled = state.busy || Boolean(state.postgresPublication?.queued);
-  $('#draft-status').textContent = state.dirty ? t('Есть несохранённые изменения') : state.postgresPublication?.queued
+  const status = state.dirty ? t('Есть несохранённые изменения') : state.postgresPublication?.queued
     ? t('Готовим страницы к публикации') : state.server.pending || state.postgresPublication?.retryable
       ? t('Публикация требует повторной попытки') : ui`Черновик v${state.server.revision} сохранён`;
-  $('#draft-description').textContent = state.dirty ? t('Сохраните их перед публикацией или выходом.') : ui`Последнее сохранение: ${date(state.server.updatedAt)}`;
-  $('#sync-status').textContent = state.dirty ? t('Не сохранено') : t('Все изменения сохранены');
-  $('#stat-version').textContent = 'v' + state.server.revision;
-  $('#stat-version-caption').textContent = state.server.publishedRevision ? ui`Опубликована v${state.server.publishedRevision}` : t('Ещё не опубликован');
+  if ($('#draft-status').textContent !== status) $('#draft-status').textContent = status;
+  const published = state.server.publishedRevision ? ui`Опубликована v${state.server.publishedRevision}` : t('Ещё не опубликован');
+  if ($('#draft-description').textContent !== published) $('#draft-description').textContent = published;
+  $('.savebar').classList.toggle('has-changes', state.dirty);
 }
 function acceptServer(value) { state.server = value; state.document = clone(value.document); state.originalIds = new Set(value.document.catalog.products.map(product => product.id)); state.dirty = ensureStore(state.document); $('#connection-alert').hidden = true; updateSavebar(); }
 function catalogParams() {
@@ -260,9 +284,11 @@ async function reloadCatalog() {
 function categoryLabel(id) { return state.document?.store?.categories.find(category => category.id === id)?.title[getLocale()] || state.taxonomy.find(category => category.id === id)?.name || id; }
 function rowCoverage(product, locale) { return coverage(state.document, product, locale); }
 function localeBadges(product) { return LOCALES.map(locale => { const progress = rowCoverage(product, locale); return ui`<span class="locale-badge ${progress.state}" title="${locale.toUpperCase()}: ${progress.approved} из ${progress.total} полей проверено">${locale.toUpperCase()}</span>`; }).join(''); }
-function imageMarkup(product, className = 'product-image') {
+function imageMarkup(product, sizes = '46px') {
   const image = product.images.find(value => safeMedia(value) && !/youtu\.?be/.test(value));
-  return image ? `<img class="${className}" src="${e(image)}" alt="" loading="lazy" decoding="async">` : `<span class="product-image-placeholder">${icon('image')}</span>`;
+  if (!image) return `<span class="product-image-placeholder">${icon('image')}</span>`;
+  const variants = srcset(image, product.cardImages?.[image]);
+  return `<img class="product-image" src="${e(image)}"${variants ? ` srcset="${e(variants)}" sizes="${sizes}"` : ''} alt="" loading="lazy" decoding="async">`;
 }
 function filteredProducts() {
   let products = state.document.catalog.products.filter(product => {
@@ -284,23 +310,42 @@ function renderCatalog() {
   const filtered = page?.filtered ?? visible.length;
   const pages = Math.max(1, Math.ceil(filtered / state.pageSize)); state.page = Math.min(state.page, pages);
   const rows = page ? visible : visible.slice((state.page - 1) * state.pageSize, state.page * state.pageSize);
-  const translationSample = page ? rows : products;
-  const translated = translationSample.filter(product => LOCALES.every(locale => rowCoverage(product, locale).state === 'approved')).length;
   $('#prepare-card-images').hidden = state.view !== 'catalog' || !pendingCardImages().size;
-  $('#title-count').textContent = total; $('#nav-count').textContent = total; $('#stat-total').textContent = total;
-  $('#stat-stock').textContent = page?.available ?? products.filter(product => stockOf(product) === 'in_stock').length;
-  $('#stat-translations').textContent = page ? ui`${translated} / ${translationSample.length} на странице` : `${translated} / ${translationSample.length}`;
-  $('#tab-all-count').textContent = total; $('#translations-dot').hidden = translated === translationSample.length;
+  $('#tab-all-count').textContent = new Intl.NumberFormat(getLocale()).format(total);
+  $('#tab-all-count').hidden = false;
+  $('#products-panel').setAttribute('aria-busy', 'false');
+  for (const button of [$('#add-product'), $('#import-button'), $('#export-button')]) button.disabled = false;
   const start = (state.page - 1) * state.pageSize;
-  $('#product-rows').innerHTML = rows.map(product => ui`<tr><td><button type="button" class="product-cell" data-open-product="${e(product.id)}" aria-label="Редактировать ${e(product.name)}">${imageMarkup(product)}<div><span class="product-name" lang="ka">${e(product.name)}</span><span class="product-code">${e(product.brand || 'ENKA')}<span aria-hidden="true"> · </span>SKU ${e(product.sku || product.id)}</span></div></button></td><td><span class="category-pill">${e(categoryLabel(product.categories[0] || t('Без категории')))}</span></td><td><span class="price-current">${e(money(product.price))}</span>${product.oldPrice ? `<span class="price-old">${e(money(product.oldPrice))}</span>` : ''}</td><td><span class="stock-pill ${e(stockOf(product))}"><i></i>${e(t(STOCK_LABELS[stockOf(product)]) || t('Уточняется'))}</span></td><td><span class="locale-badges">${localeBadges(product)}</span></td><td class="last-cell"><button class="icon-button row-open" data-open-product="${e(product.id)}" aria-label="Открыть ${e(product.name)}">${icon('chevron-right')}</button></td></tr>`).join('');
+  $('#product-rows').innerHTML = rows.map(product => {
+    const name = product.name || t('Новый товар');
+    const stock = stockOf(product);
+    return ui`<tr role="row">
+      <td class="product-row-name" role="cell"><button type="button" class="product-cell" data-open-product="${e(product.id)}" aria-label="Редактировать ${e(name)}">${imageMarkup(product)}<span><span class="product-name" lang="ka">${e(name)}</span><span class="product-code">${e(product.brand || 'ENKA')} · SKU ${e(product.sku || product.id)}</span></span></button></td>
+      <td class="product-row-category" role="cell"><span class="category-pill">${e(product.categories[0] ? categoryLabel(product.categories[0]) : t('Без категории'))}</span></td>
+      <td class="product-row-price" role="cell"><span class="price-current">${e(money(product.price))}</span>${product.oldPrice ? `<span class="price-old">${e(money(product.oldPrice))}</span>` : ''}</td>
+      <td class="product-row-stock" role="cell"><span class="stock-pill ${e(stock)}"><i></i>${e(t(STOCK_LABELS[stock]) || t('Уточняется'))}</span></td>
+      <td class="product-row-locales" role="cell"><span class="locale-badges">${localeBadges(product)}</span></td>
+    </tr>`;
+  }).join('');
   $('#catalog-empty').hidden = rows.length > 0;
+  $('#catalog-empty-title').textContent = t(total ? 'Товары не найдены' : 'В каталоге пока нет товаров');
+  $('#catalog-empty-hint').textContent = t(total ? 'Попробуйте другой запрос или сбросьте фильтры.' : 'Добавьте первый товар, чтобы начать работу с каталогом.');
+  $('#reset-filters').hidden = !total;
+  $('#empty-add-product').hidden = Boolean(total);
+  $('.table-scroll:has(#product-rows)').hidden = !rows.length;
   $('#table-summary').textContent = filtered ? ui`Показано ${start + 1}–${Math.min(start + state.pageSize, filtered)} из ${filtered} товаров` : t('0 товаров');
   $('#page-number').textContent = `${state.page} / ${pages}`; $('#previous-page').disabled = state.page <= 1; $('#next-page').disabled = state.page >= pages;
   const categories = [...new Set([...state.taxonomy.map(category => category.id), ...products.flatMap(product => product.categories)])];
   $('#category-filter').innerHTML = t('<option value="">Все категории</option>') + categories.map(id => `<option value="${e(id)}"${state.category === id ? ' selected' : ''}>${e(categoryLabel(id))}</option>`).join('');
-  for (const tab of $$('.panel-tab')) tab.classList.toggle('active', tab.dataset.tab === state.filter);
-  $('#page-title').firstChild.textContent = state.view === 'translations' ? t('Переводы товаров') : t('Каталог товаров');
-  $('#page-description').textContent = state.view === 'translations' ? t('Ручные переводы на русский и английский. Без автоматических подстановок.') : t('Товары, фотографии и переводы — в одном месте.');
+  for (const tab of $$('.panel-tab')) {
+    const active = tab.dataset.tab === state.filter;
+    tab.classList.toggle('active', active);
+    tab.setAttribute('aria-pressed', String(active));
+  }
+  const translating = state.view === 'translations';
+  $('#page-title').textContent = translating ? t('Переводы товаров') : t('Каталог товаров');
+  $('#page-description').hidden = !translating;
+  $('#add-product').hidden = translating;
 }
 function renderAttributes() {
   const query = $('#attribute-search').value.trim().toLocaleLowerCase();
@@ -340,6 +385,7 @@ function renderSession() {
   if(!state.session)return;
   const production=state.session.environment==='production';
   $('#environment').innerHTML=`<i></i>${t(state.session.environment==='local'?'Локальная копия':production?'Рабочий каталог':'Тестовый каталог')}`;
+  $('#environment').hidden = false;
   $('#environment').classList.toggle('production', production);
   const note = state.session.storage === 'postgres' ? 'Страницы магазина обновятся автоматически после публикации.'
     : production ? 'После публикации запустите ручную сборку магазина для обновления страниц.'
@@ -371,28 +417,71 @@ async function switchView() {
   render();
   if (state.catalogPage && (view === 'catalog' || view === 'translations')) await updateCatalogPage();
 }
-const mobileLayout = window.matchMedia('(max-width: 680px)');
+const mobileLayout = window.matchMedia('(max-width: 820px)');
 function setMobileMenu(open) {
+  open = mobileLayout.matches && open;
   $('#sidebar').classList.toggle('open', open);
   $('#nav-backdrop').hidden = !open;
   $('#sidebar').inert = mobileLayout.matches && !open;
+  $('.app-main').inert = open;
+  $('.skip').inert = open;
   $('#mobile-menu').setAttribute('aria-expanded', String(open));
   $('#mobile-menu').setAttribute('aria-label', open ? t('Закрыть навигацию') : t('Открыть навигацию'));
 }
 mobileLayout.addEventListener('change', () => setMobileMenu(false));
-function productIntro(product) { return `<div class="editor-product-intro">${imageMarkup(product)}<div><h3 lang="ka">${e(product.name || t('Новый товар'))}</h3><p>${e(product.id)} · SKU ${e(product.sku || '—')}</p></div></div>`; }
-function field(label, fieldName, value, { wide = false, textarea = false, disabled = false, hint = '', type = 'text' } = {}) {
+function field(label, fieldName, value, { wide = false, textarea = false, readOnly = false, hint = '', lang = '' } = {}) {
   const id = 'product-' + fieldName;
-  return `<label class="field${wide ? ' wide' : ''}"><span class="field-label">${e(label)}</span>${textarea ? `<textarea id="${id}" data-product-field="${fieldName}" rows="5">${e(value)}</textarea>` : `<input id="${id}" data-product-field="${fieldName}" type="${type}" value="${e(value)}"${disabled ? ' disabled' : ''}${['price', 'oldPrice'].includes(fieldName) ? ' inputmode="decimal"' : ''}>`}${hint ? `<span class="field-hint">${e(hint)}</span>` : ''}</label>`;
+  const attributes = `id="${id}" data-product-field="${fieldName}"${lang ? ` lang="${lang}"` : ''}${hint ? ` aria-describedby="${id}-hint"` : ''}`;
+  const inputOptions = fieldName === 'id' ? ' autocapitalize="none" spellcheck="false"' : ['price', 'oldPrice'].includes(fieldName) ? ' inputmode="decimal"' : '';
+  return `<label class="field${wide ? ' wide' : ''}"><span class="field-label">${e(label)}</span>${textarea ? `<textarea ${attributes} rows="4">${e(value)}</textarea>` : `<input ${attributes} type="text" value="${e(value)}"${readOnly ? ' readonly' : ''}${inputOptions}>`}${hint ? `<span class="field-hint" id="${id}-hint">${e(hint)}</span>` : ''}</label>`;
+}
+function productChoices(product, key, label, options, emptyText) {
+  const selected = product[key];
+  return `<fieldset class="product-choices" id="product-${key}">
+    <legend class="field-label">${e(t(label))}</legend>
+    ${options.length ? `<div class="choice-options">${options.map(({ id, name }) =>
+      `<label><input type="checkbox" data-product-choice="${key}" value="${e(id)}"${selected.includes(id) ? ' checked' : ''}><span>${e(name)}</span></label>`
+    ).join('')}</div>` : `<p class="choice-empty">${e(t(emptyText))}</p>`}
+  </fieldset>`;
+}
+function productSubcategories(product) {
+  const options = new Map();
+  for (const category of state.taxonomy) {
+    if (product.categories.includes(category.id)) for (const option of category.subs) options.set(option.id, option);
+  }
+  for (const id of product.subcategories) if (!options.has(id)) options.set(id, { id, name: id });
+  return productChoices(product, 'subcategories', 'Подкатегории', [...options.values()], product.categories.length ? 'В выбранных категориях нет подкатегорий.' : 'Сначала выберите категорию.');
 }
 function baseEditor(product) {
-  const removalNote = state.session.storage === 'postgres'
-    ? 'Товар и его страница исчезнут после публикации.'
-    : 'Из каталога товар исчезнет после публикации, страница — после сборки сайта.';
-  const knownCategories = [...new Set([...state.taxonomy.map(category => category.id), ...product.categories])];
-  const subcategories = state.taxonomy.filter(category => product.categories.includes(category.id)).flatMap(category => category.subs);
-  for (const id of product.subcategories) if (!subcategories.some(item => item.id === id)) subcategories.push({ id, name: id });
-  return ui`${productIntro(product)}<section class="form-section"><div class="form-section-heading"><h3>Общие данные</h3><span>Одинаковые для всех языков</span></div><div class="form-grid">${field(t('ID / адрес товара'), 'id', product.id, { disabled: state.originalIds.has(product.id), hint: state.originalIds.has(product.id) ? t('ID опубликованного или сохранённого товара защищён от изменения.') : t('Латиница, цифры и дефис. Определяет адрес страницы.') })}${field(t('Артикул (SKU)'), 'sku', product.sku || '')}${field(t('Бренд'), 'brand', product.brand || '')}<label class="field"><span class="field-label">Наличие</span><select data-product-field="stockStatus">${Object.entries(STOCK_LABELS).map(([value, label]) => `<option value="${value}"${stockOf(product) === value ? ' selected' : ''}>${t(label)}</option>`).join('')}</select><span class="field-hint">В исходном каталоге отсутствие поля означает «В наличии».</span></label>${field(t('Цена, ₾'), 'price', product.price)}${field(t('Старая цена, ₾'), 'oldPrice', product.oldPrice || '', { hint: t('Оставьте пустой, если скидки нет.') })}<label class="field"><span class="field-label">Категории</span><select data-product-field="categories" multiple size="4">${knownCategories.map(id => `<option value="${e(id)}"${product.categories.includes(id) ? ' selected' : ''}>${e(categoryLabel(id))}</option>`).join('')}</select></label><label class="field"><span class="field-label">Подкатегории</span><select data-product-field="subcategories" multiple size="4">${subcategories.map(item => `<option value="${e(item.id)}"${product.subcategories.includes(item.id) ? ' selected' : ''}>${e(item.name)}</option>`).join('')}</select></label></div></section><section class="form-section"><div class="form-section-heading"><h3>Грузинский оригинал</h3><span>ქართული · KA</span></div><div class="form-grid">${field(t('Название'), 'name', product.name, { wide: true })}${field(t('Описание'), 'description', product.description || '', { wide: true, textarea: true })}${field(t('Подробное описание (необязательно)'), 'longDescription', product.longDescription || '', { wide: true, textarea: true })}${field(t('Гарантия (необязательно)'), 'warranty', product.warranty || '', { wide: true })}</div></section><div class="editor-danger"><p>Удаление применяется только к черновику.<br>${t(removalNote)}</p><button class="text-danger" id="delete-product">Удалить товар</button></div>`;
+  const existing = state.originalIds.has(product.id);
+  const saved = state.server.document.catalog.products.find(item => item.id === product.id);
+  const legacyFields = ['longDescription', 'warranty'].filter(key => existing && (product[key] || saved?.[key]));
+  const categories = [...new Set([...state.taxonomy.map(category => category.id), ...product.categories])].map(id => ({ id, name: categoryLabel(id) }));
+  return ui`
+    <section class="form-section">
+      <div class="form-section-heading"><h3>О товаре</h3><span lang="ka">ქართული</span></div>
+      <div class="form-grid form-grid-identity">
+        ${field(t('Название'), 'name', product.name, { wide: true, lang: 'ka' })}
+        ${field(t('Артикул (SKU)'), 'sku', product.sku)}
+        ${field(t('Бренд'), 'brand', product.brand)}
+        ${field(t('ID / адрес товара'), 'id', product.id, { readOnly: existing, hint: t(existing ? 'ID сохранённого товара фиксирован.' : 'Латиница, цифры и дефис.') })}
+        ${field(t('Описание'), 'description', product.description, { wide: true, textarea: true, lang: 'ka' })}
+      </div>
+    </section>
+    <section class="form-section">
+      <div class="form-section-heading"><h3>Цена и наличие</h3></div>
+      <div class="form-grid form-grid-pricing">
+        ${field(t('Цена, ₾'), 'price', product.price)}
+        ${field(t('Старая цена, ₾'), 'oldPrice', product.oldPrice, { hint: t('Оставьте пустой, если скидки нет.') })}
+        <label class="field"><span class="field-label">Наличие</span><select data-product-field="stockStatus">${Object.entries(STOCK_LABELS).map(([value, label]) => `<option value="${value}"${stockOf(product) === value ? ' selected' : ''}>${t(label)}</option>`).join('')}</select></label>
+      </div>
+    </section>
+    <section class="form-section">
+      <div class="form-section-heading"><h3>Размещение в каталоге</h3></div>
+      <div class="form-grid">${productChoices(product, 'categories', 'Категории', categories, 'Категории не найдены.')}${productSubcategories(product)}</div>
+    </section>
+    ${legacyFields.length ? ui`<section class="form-section"><div class="form-section-heading"><h3>Дополнительные сведения</h3></div><div class="form-grid">${legacyFields.map(key => field(t(FIELD_LABELS[key]), key, product[key], { wide: true, textarea: key === 'longDescription', lang: 'ka' })).join('')}</div></section>` : ''}
+    <button class="text-danger" id="delete-product"${product === unstartedProduct ? ' hidden' : ''}>${t(existing ? 'Удалить товар' : 'Убрать из черновика')}</button>`;
 }
 function mediaEditor(product) {
   return ui`<div class="form-section-heading"><h3>Фотографии товара</h3><span>Первая фотография — обложка</span></div><div class="media-grid">${product.images.map((url, index) => ui`<article class="media-card">${index === 0 ? t('<span class="cover-label">Обложка</span>') : ''}${/youtu\.?be/.test(url) ? `<div class="product-image-placeholder">${icon('eye')}</div>` : ui`<img src="${e(url)}" alt="Фотография ${index + 1}" loading="lazy">`}<div class="media-card-footer"><span>${index + 1} / ${product.images.length}</span><button class="icon-button" data-image-move="${index}" data-direction="-1" aria-label="Переместить фотографию ${index + 1} влево"${index === 0 ? ' disabled' : ''}>${icon('chevron-left')}</button><button class="icon-button" data-image-move="${index}" data-direction="1" aria-label="Переместить фотографию ${index + 1} вправо"${index === product.images.length - 1 ? ' disabled' : ''}>${icon('chevron-right')}</button><button class="icon-button" data-image-remove="${index}" aria-label="Убрать фотографию ${index + 1}">${icon('trash')}</button></div></article>`).join('')}</div><button class="upload-zone" id="upload-image">${icon('upload')}<span>Выбрать фотографии</span><small>JPG, PNG или WebP · подготовим WebP до 200 КБ автоматически</small></button><div class="media-url-row"><input class="plain-input" id="image-url" type="url" placeholder="Или вставьте HTTPS-ссылку на изображение / YouTube"><button class="button secondary" id="add-image-url">Добавить</button></div><p class="preview-note">Удаление из карточки убирает ссылку. Файл в хранилище автоматически не удаляется.</p>`;
@@ -403,32 +492,74 @@ function specsEditor(product) {
 function translationEditor(product, locale) {
   const translation = savedTranslation(state.document, product.id, locale) || { fields: {}, specs: {} };
   const progress = coverage(state.document, product, locale);
-  const fields = TEXT_FIELDS.filter(key => product[key]?.trim() || key === 'name' || key === 'description');
-  return ui`<div class="translation-intro"><div><h3>${locale === 'ru' ? t('Русский перевод') : t('Английский перевод')}</h3><p>${progress.approved} из ${progress.total} полей проверено · исходный язык — грузинский</p></div><button class="button secondary" id="approve-product-translation">${icon('check')}Подтвердить перевод</button></div>${fields.map(key => { const source = String(product[key] || ''); const entry = translation.fields[key]; const status = entryState(entry, source); return ui`<div class="translation-columns"><div><div class="translation-label-row"><span class="field-label">${t(FIELD_LABELS[key])} · KA</span><button class="text-button" data-copy-source="${key}" title="Копировать оригинал в перевод">${icon('copy')}</button></div><div class="translation-source" lang="ka">${e(source || t('Не заполнено'))}</div></div><label class="field"><span class="translation-label-row"><span class="field-label">${t(FIELD_LABELS[key])} · ${locale.toUpperCase()}</span><span class="translation-state ${status}">${t(STATE_NAMES[status])}</span></span>${key === 'name' || key === 'warranty' ? ui`<input data-translation-field="${key}" lang="${locale}" value="${e(entry?.text || '')}" placeholder="Введите перевод">` : ui`<textarea data-translation-field="${key}" lang="${locale}" rows="5" placeholder="Введите перевод">${e(entry?.text || '')}</textarea>`}${status === 'stale' ? ui`<details class="translation-warning"><summary>Оригинал изменился. Показать предыдущую версию</summary><p lang="ka">${e(entry.source)}</p></details>` : ''}</label></div>`; }).join('')}<section class="form-section"><div class="form-section-heading"><h3>Характеристики</h3><span>Название — общее, значение — для этого товара</span></div><div class="translation-table">${Object.entries(product.specs).map(([source, value]) => { const id = attributeId(state.document, source); const label = state.document.attributes[id]?.labels[locale]; const entry = translation.specs[id]; return ui`<label class="field"><span class="field-label" lang="ka">${e(source)} · название</span><input data-translation-label="${e(id)}" lang="${locale}" value="${e(label?.text || '')}" placeholder="Перевод названия"></label><label class="field"><span class="field-label" lang="ka">${e(value)} · значение</span><input data-translation-spec="${e(id)}" data-source="${e(value)}" lang="${locale}" value="${e(entry?.text || '')}" placeholder="${/[\u10a0-\u10ff\u1c90-\u1cbf]/u.test(value) ? t('Введите перевод') : t('Можно оставить исходное значение')}"></label>`; }).join('')}</div></section><div class="translation-bottom"><p>В превью и публикацию подставляются только проверенные переводы актуального оригинала. Для остальных полей используется грузинский текст.</p><button class="button primary" id="approve-product-translation-bottom">${icon('check')}Подтвердить перевод</button></div>`;
+  const fields = TEXT_FIELDS.filter(key => key === 'name' || key === 'description' || state.originalIds.has(product.id) && product[key]?.trim());
+  return ui`<div class="translation-intro"><div><h3>${locale === 'ru' ? t('Русский перевод') : t('Английский перевод')}</h3><p>${progress.approved} из ${progress.total} полей проверено · исходный язык — грузинский</p></div></div>${fields.map(key => { const source = String(product[key] || ''); const entry = translation.fields[key]; const status = entryState(entry, source); return ui`<div class="translation-columns"><div><div class="translation-label-row"><span class="field-label">${t(FIELD_LABELS[key])} · KA</span><button class="text-button" data-copy-source="${key}" title="Копировать оригинал в перевод">${icon('copy')}</button></div><div class="translation-source" lang="ka">${e(source || t('Не заполнено'))}</div></div><label class="field"><span class="translation-label-row"><span class="field-label">${t(FIELD_LABELS[key])} · ${locale.toUpperCase()}</span><span class="translation-state ${status}">${t(STATE_NAMES[status])}</span></span>${key === 'name' || key === 'warranty' ? ui`<input data-translation-field="${key}" lang="${locale}" value="${e(entry?.text || '')}" placeholder="Введите перевод">` : ui`<textarea data-translation-field="${key}" lang="${locale}" rows="5" placeholder="Введите перевод">${e(entry?.text || '')}</textarea>`}${status === 'stale' ? ui`<details class="translation-warning"><summary>Оригинал изменился. Показать предыдущую версию</summary><p lang="ka">${e(entry.source)}</p></details>` : ''}</label></div>`; }).join('')}<section class="form-section"><div class="form-section-heading"><h3>Характеристики</h3><span>Название — общее, значение — для этого товара</span></div><div class="translation-table">${Object.entries(product.specs).map(([source, value]) => { const id = attributeId(state.document, source); const label = state.document.attributes[id]?.labels[locale]; const entry = translation.specs[id]; return ui`<label class="field"><span class="field-label" lang="ka">${e(source)} · название</span><input data-translation-label="${e(id)}" lang="${locale}" value="${e(label?.text || '')}" placeholder="Перевод названия"></label><label class="field"><span class="field-label" lang="ka">${e(value)} · значение</span><input data-translation-spec="${e(id)}" data-source="${e(value)}" lang="${locale}" value="${e(entry?.text || '')}" placeholder="${/[\u10a0-\u10ff\u1c90-\u1cbf]/u.test(value) ? t('Введите перевод') : t('Можно оставить исходное значение')}"></label>`; }).join('')}</div></section><div class="translation-bottom"><p>В превью и публикацию подставляются только проверенные переводы актуального оригинала. Для остальных полей используется грузинский текст.</p><button class="button secondary" id="approve-product-translation">${icon('check')}Подтвердить перевод</button></div>`;
 }
 function previewEditor(product) {
   const localized = localizedProduct(state.document, product, state.previewLocale);
-  return ui`<div class="preview-controls">${['ka', 'ru', 'en'].map(locale => `<button class="${state.previewLocale === locale ? 'active' : ''}" data-preview-locale="${locale}">${{ ka: 'ქართული', ru: 'Русский', en: 'English' }[locale]}</button>`).join('')}</div><article class="product-preview">${imageMarkup(localized)}<div><h3 lang="${state.previewLocale}">${e(localized.name)}</h3><div class="preview-price">${e(money(product.price))}</div><p lang="${state.previewLocale}">${e(localized.description || t('Описание пока не заполнено.'))}</p><dl>${Object.entries(localized.specs).map(([key, value]) => `<dt>${e(key)}</dt><dd>${e(value)}</dd>`).join('')}</dl></div></article><p class="preview-note">Это превью содержимого карточки. Цены, наличие и фотографии общие для всех языков. Непроверенные переводы показываются в редакторе, но не подставляются вместо оригинала.</p>`;
+  return ui`<div class="preview-controls">${['ka', 'ru', 'en'].map(locale => `<button class="${state.previewLocale === locale ? 'active' : ''}" data-preview-locale="${locale}">${{ ka: 'ქართული', ru: 'Русский', en: 'English' }[locale]}</button>`).join('')}</div><article class="product-preview">${imageMarkup(localized, '320px')}<div><h3 lang="${state.previewLocale}">${e(localized.name)}</h3><div class="preview-price">${e(money(product.price))}</div><p lang="${state.previewLocale}">${e(localized.description || t('Описание пока не заполнено.'))}</p><dl>${Object.entries(localized.specs).map(([key, value]) => `<dt>${e(key)}</dt><dd>${e(value)}</dd>`).join('')}</dl></div></article><p class="preview-note">Это превью содержимого карточки. Цены, наличие и фотографии общие для всех языков. Непроверенные переводы показываются в редакторе, но не подставляются вместо оригинала.</p>`;
+}
+function updateEditorIdentity(product) {
+  const title = $('#editor-title');
+  title.textContent = product.name.trim() || t('Новый товар');
+  title.lang = product.name.trim() ? 'ka' : getLocale();
+  $('#editor-meta').textContent = product.sku ? 'SKU ' + product.sku : '';
+  $('#editor-meta').hidden = !product.sku;
 }
 function renderEditor() {
   const product = state.product; if (!product) return;
-  $('#editor-title').textContent = product.name || t('Новый товар');
+  updateEditorIdentity(product);
+  $('#editor-cover').hidden = !product.images.length;
+  $('#editor-cover').innerHTML = product.images.length ? imageMarkup(product) : '';
+  $('#duplicate-product').hidden = !state.originalIds.has(product.id) && !product.name.trim();
   $$('.editor-tab').forEach(tab => { const active = tab.dataset.editorTab === state.editorTab; tab.classList.toggle('active', active); tab.setAttribute('aria-selected', String(active)); tab.tabIndex = active ? 0 : -1; tab.id = 'editor-tab-' + tab.dataset.editorTab; tab.setAttribute('aria-controls', 'editor-body'); });
   $('#editor-body').setAttribute('aria-labelledby', 'editor-tab-' + state.editorTab);
-  for (const locale of LOCALES) $(`#${locale}-tab-status`).className = 'tab-status ' + coverage(state.document, product, locale).state;
+  for (const locale of LOCALES) {
+    const progress = coverage(state.document, product, locale);
+    const status = $(`#${locale}-tab-status`);
+    status.className = 'tab-status ' + (progress.total ? progress.state : 'missing');
+    status.title = t(STATE_NAMES[progress.total ? progress.state : 'missing']);
+  }
   $('#editor-body').innerHTML = state.editorTab === 'base' ? baseEditor(product) : state.editorTab === 'media' ? mediaEditor(product) : state.editorTab === 'specs' ? specsEditor(product) : LOCALES.includes(state.editorTab) ? translationEditor(product, state.editorTab) : previewEditor(product);
 }
-function openProduct(id, tab = 'base') {
-  state.product = state.document.catalog.products.find(product => product.id === id); if (!state.product) return;
-  state.editorTab = tab; state.previewLocale = 'ka'; renderEditor(); $('#product-dialog').showModal();
+function selectEditorTab(tab) {
+  state.editorTab = tab.dataset.editorTab;
+  renderEditor();
+  $('#editor-body').scrollTop = 0;
+  tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
-function newProduct(copy) {
+function showProductDialog(trigger, focusName = false) {
+  const dialog = $('#product-dialog');
+  if (!dialog.open) {
+    productDialogTrigger = trigger;
+    dialog.showModal();
+  }
+  $('#editor-body').scrollTop = 0;
+  const target = focusName ? $('#product-name') : $('.editor-tab.active');
+  target?.focus({ preventScroll: true });
+  $('.editor-tab.active').scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+function openProduct(id, tab = 'base', trigger) {
+  state.product = state.document.catalog.products.find(product => product.id === id); if (!state.product) return;
+  state.editorTab = tab; state.previewLocale = 'ka'; renderEditor(); showProductDialog(trigger);
+}
+function newProduct(copy, trigger) {
+  if (!state.document || state.busy) return;
   const product = copy ? clone(copy) : { id: '', sku: '', name: '', brand: '', price: '', oldPrice: '', images: [], categories: [], subcategories: [], description: '', specs: {} };
   const previous = product.id;
   product.id = (copy ? copy.id.slice(0, 110) + '-copy-' : 'new-product-') + crypto.randomUUID().slice(0, 7);
-  state.document.catalog.products.unshift(product);
-  if (copy) for (const locale of LOCALES) { const translation = savedTranslation(state.document, previous, locale); if (translation) state.document.translations[locale].products[product.id] = clone(translation); }
-  markDirty(); renderCatalog(); state.product = product; state.editorTab = 'base'; renderEditor(); if (!$('#product-dialog').open) $('#product-dialog').showModal();
+  if (copy) {
+    state.document.catalog.products.unshift(product);
+    for (const locale of LOCALES) {
+      const translation = savedTranslation(state.document, previous, locale);
+      if (translation) state.document.translations[locale].products[product.id] = clone(translation);
+    }
+    unstartedProduct = null;
+    markDirty();
+  } else unstartedProduct = product;
+  state.product = product; state.editorTab = 'base'; state.previewLocale = 'ka';
+  renderEditor();
+  showProductDialog(trigger, true);
 }
 async function saveDraft() {
   if (!state.dirty) return state.server;
@@ -493,7 +624,7 @@ async function reviewPublication() {
     }
     $('#confirm-publish').disabled = true; $('#confirm-publish').textContent = canRetry ? t('Повторить публикацию') : isLocal ? t('Опубликовать в тестовую копию') : t('Опубликовать');
     $('#publication-confirm').addEventListener('change', event => { $('#confirm-publish').disabled = !event.target.checked || review.errors.length > 0; });
-    $('#review-dialog').showModal();
+    if (!$('#review-dialog').open) $('#review-dialog').showModal();
   } catch (error) { toast(error.message, true); }
 }
 async function publish() {
@@ -544,6 +675,10 @@ document.addEventListener('input', event => {
       for (const locale of LOCALES) { const entry = savedTranslation(state.document, old, locale); if (entry) { delete state.document.translations[locale].products[old]; state.document.translations[locale].products[product.id] = entry; } }
       for (const block of state.document.store.home || []) if (block.type === 'products') block.productIds = block.productIds.map(id => id === old ? product.id : id);
     }
+    if (fieldName === 'name' || fieldName === 'sku') {
+      updateEditorIdentity(product);
+      $('#duplicate-product').hidden = !state.originalIds.has(product.id) && !product.name.trim();
+    }
     markDirty(); return;
   }
   if (target.dataset.translationField) { const entries = translationFor(state.document, product.id, state.editorTab).fields; const source = String(product[target.dataset.translationField] || ''); updateEntry(entries, target.dataset.translationField, target.value, source); const badge = target.closest('.field').querySelector('.translation-state'); const status = entryState(entries[target.dataset.translationField], source); badge.textContent = t(STATE_NAMES[status]); badge.className = 'translation-state ' + status; markDirty(); return; }
@@ -554,10 +689,20 @@ document.addEventListener('change', event => {
   const target = event.target; if (state.busy || !state.document) return;
   if (target.id === 'category-filter') { state.category = target.value; state.page = 1; updateCatalogPage(); }
   if (target.id === 'sort-filter') { state.sort = target.value; state.page = 1; updateCatalogPage(); }
+  if (state.product && target.dataset.productChoice) {
+    const key = target.dataset.productChoice;
+    const previous = state.product[key];
+    state.product[key] = [...previous.filter(id => id !== target.value), ...(target.checked ? [target.value] : [])];
+    if (key === 'categories') {
+      const available = new Set(state.taxonomy.filter(category => state.product.categories.includes(category.id)).flatMap(category => category.subs.map(item => item.id)));
+      state.product.subcategories = state.product.subcategories.filter(id => available.has(id));
+      $('#product-subcategories').outerHTML = productSubcategories(state.product);
+    }
+    markDirty();
+  }
   if (state.product && target.dataset.productField && target.tagName === 'SELECT') {
-    state.product[target.dataset.productField] = target.multiple ? [...target.selectedOptions].map(option => option.value) : target.value;
-    if (target.dataset.productField === 'categories') state.product.subcategories = state.product.subcategories.filter(id => state.taxonomy.some(c => state.product.categories.includes(c.id) && c.subs.some(s=>s.id===id)));
-    markDirty(); if (target.dataset.productField === 'categories') renderEditor();
+    state.product[target.dataset.productField] = target.value;
+    markDirty();
   }
   if (state.product && target.dataset.specIndex != null) {
     const pairs = Object.entries(state.product.specs); const index = Number(target.dataset.specIndex); const part = target.dataset.specPart;
@@ -572,9 +717,9 @@ document.addEventListener('change', event => {
 });
 document.addEventListener('click', async event => {
   const button = event.target.closest('button'); if (!button || state.busy || !state.document) return;
-  if (button.dataset.openProduct) { openProduct(button.dataset.openProduct, state.view === 'translations' ? 'ru' : 'base'); return; }
+  if (button.dataset.openProduct) { openProduct(button.dataset.openProduct, state.view === 'translations' ? 'ru' : 'base', button); return; }
   if (button.dataset.tab) { await setCatalogFilter(button.dataset.tab); return; }
-  if (button.dataset.editorTab) { state.editorTab = button.dataset.editorTab; renderEditor(); return; }
+  if (button.dataset.editorTab) { selectEditorTab(button); return; }
   if (button.dataset.previewLocale) { state.previewLocale = button.dataset.previewLocale; renderEditor(); return; }
   if (button.hasAttribute('data-close-dialog')) { button.closest('dialog').close(); return; }
   if (button.dataset.restore) {
@@ -596,6 +741,7 @@ document.addEventListener('click', async event => {
   const product = state.product;
   if (!product || !$('#product-dialog').open) return;
   if (button.id === 'delete-product') {
+    if (product === unstartedProduct) { $('#product-dialog').close(); return; }
     if (state.document.store.campaigns.some(c=>c.productIds.includes(product.id) || c.excludeIds.includes(product.id))) { toast(t('Товар используется в составе акции. Сначала уберите его оттуда.'),true); return; }
     const note = state.session.storage === 'postgres'
       ? t('Товар и его страница исчезнут после публикации.') + ' ' + t('Фотографии в хранилище сохранятся.')
@@ -614,10 +760,10 @@ document.addEventListener('click', async event => {
   if (button.dataset.imageMove != null) { const index = Number(button.dataset.imageMove); const next = index + Number(button.dataset.direction); [product.images[index], product.images[next]] = [product.images[next], product.images[index]]; markDirty(); renderEditor(); }
   if (button.id === 'add-image-url') { const url = $('#image-url').value.trim(); if (!safeMedia(url)) { toast(t('Введите корректную HTTPS-ссылку.'), true); return; } if (!product.images.includes(url)) product.images.push(url); markDirty(); renderEditor(); }
   if (button.id === 'upload-image') $('#image-file').click();
-  if (button.id === 'add-spec') { let key = 'ახალი მახასიათებელი'; let index = 2; while (Object.hasOwn(product.specs, key)) key = 'ახალი მახასიათებელი ' + index++; product.specs[key] = ''; registerAttributes(state.document); markDirty(); renderEditor(); }
+  if (button.id === 'add-spec') { let key = 'ახალი მახასიათებელი'; let index = 2; while (Object.hasOwn(product.specs, key)) key = 'ახალი მახასიათებელი ' + index++; product.specs[key] = ''; markDirty(); registerAttributes(state.document); renderEditor(); $('#spec-rows .spec-row:last-child [data-spec-part="key"]')?.focus(); }
   if (button.dataset.removeSpec != null) { const pairs = Object.entries(product.specs); pairs.splice(Number(button.dataset.removeSpec), 1); product.specs = Object.fromEntries(pairs); markDirty(); renderEditor(); }
   if (button.dataset.copySource) { const key = button.dataset.copySource; updateEntry(translationFor(state.document, product.id, state.editorTab).fields, key, String(product[key] || ''), String(product[key] || '')); markDirty(); renderEditor(); }
-  if (['approve-product-translation', 'approve-product-translation-bottom'].includes(button.id)) { approveProduct(state.document, product, state.editorTab); markDirty(); renderEditor(); toast(t('Заполненные поля отмечены как проверенные. Сохраните черновик.')); }
+  if (button.id === 'approve-product-translation') { if (product === unstartedProduct) return; approveProduct(state.document, product, state.editorTab); markDirty(); renderEditor(); document.getElementById(button.id)?.focus({ preventScroll: true }); toast(t('Заполненные поля отмечены как проверенные. Сохраните черновик.')); }
 });
 
 async function uploadImage(file) {
@@ -795,10 +941,22 @@ $('#export-button').onclick = async () => {
   }); } catch {}
 };
 $('#import-button').onclick = () => $('#import-file').click();
-$('#add-product').onclick = () => newProduct();
+$('#add-product').onclick = $('#empty-add-product').onclick = event => newProduct(null, event.currentTarget);
 $('#duplicate-product').onclick = () => newProduct(state.product);
 $('#close-editor').onclick = $('#editor-done').onclick = () => $('#product-dialog').close();
-$('#product-dialog').addEventListener('close', () => { state.product = null; render(); });
+$('#product-dialog').addEventListener('cancel', event => { if (state.busy) event.preventDefault(); });
+$('#product-dialog').addEventListener('close', () => {
+  const trigger = productDialogTrigger;
+  const productId = trigger?.dataset.openProduct;
+  productDialogTrigger = null;
+  unstartedProduct = null;
+  state.product = null;
+  render();
+  const replacement = productId && $$('.product-cell').find(button => button.dataset.openProduct === productId);
+  const target = replacement || (trigger?.isConnected && !trigger.hidden ? trigger : null)
+    || ($('#add-product').hidden ? $('#catalog-search') : $('#add-product'));
+  target.focus({ preventScroll: true });
+});
 $('#previous-page').onclick = () => { if (state.page > 1) state.page--; updateCatalogPage(); }; $('#next-page').onclick = () => { state.page++; updateCatalogPage(); };
 $('#reset-filters').onclick = () => { state.query = ''; state.category = ''; $('#catalog-search').value = ''; setCatalogFilter('all'); };
 $('#history-refresh').onclick = renderHistory;
@@ -812,7 +970,10 @@ $('#sidebar').addEventListener('click', event => {
 });
 $('.skip').onclick = event => { event.preventDefault(); $('#workspace').focus(); };
 document.addEventListener('click', event => {
-  if (mobileLayout.matches && $('#sidebar').classList.contains('open') && !event.target.closest('#sidebar, #mobile-menu')) setMobileMenu(false);
+  if (mobileLayout.matches && $('#sidebar').classList.contains('open') && !event.target.closest('#sidebar, #mobile-menu')) {
+    setMobileMenu(false);
+    $('#mobile-menu').focus();
+  }
 });
 window.addEventListener('hashchange', switchView);
 window.addEventListener('beforeunload', event => { if (state.dirty) { event.preventDefault(); event.returnValue = ''; } });
@@ -822,35 +983,83 @@ document.addEventListener('keydown', event => {
     if (search?.offsetParent) { event.preventDefault(); search.focus(); }
   }
   if (event.key === 'Escape' && $('#sidebar').classList.contains('open')) { setMobileMenu(false); $('#mobile-menu').focus(); }
-  if (event.target.matches('[data-editor-tab]') && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
+  if (event.key === 'Tab' && $('#sidebar').classList.contains('open')) {
+    const links = $$('#sidebar a[href], #close-mobile-menu');
+    const edge = event.shiftKey ? links[0] : links.at(-1);
+    if (document.activeElement === edge) {
+      event.preventDefault();
+      (event.shiftKey ? links.at(-1) : links[0]).focus();
+    }
+  }
+  const rtl = document.documentElement.matches(':dir(rtl)');
+  const nextTabKey = editorLayout.matches ? 'ArrowDown' : rtl ? 'ArrowLeft' : 'ArrowRight';
+  const previousTabKey = editorLayout.matches ? 'ArrowUp' : rtl ? 'ArrowRight' : 'ArrowLeft';
+  const rowOffset = editorLayout.matches ? 0 : { ArrowDown: 3, ArrowUp: -3 }[event.key] || 0;
+  if (event.target.matches('[data-editor-tab]') && (rowOffset || [nextTabKey, previousTabKey, 'Home', 'End'].includes(event.key))) {
     event.preventDefault();
     const tabs = $$('[data-editor-tab]'); const index = tabs.indexOf(event.target);
-    const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
-    state.editorTab = tabs[next].dataset.editorTab; renderEditor(); tabs[next].focus();
+    const offset = rowOffset || (event.key === nextTabKey ? 1 : -1);
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : (index + offset + tabs.length) % tabs.length;
+    selectEditorTab(tabs[next]); tabs[next].focus({ preventScroll: true });
   }
 });
-document.addEventListener('error', event => { if (event.target.tagName === 'IMG') { event.target.alt = t('Изображение недоступно'); event.target.classList.add('image-unavailable'); } }, true);
+const editorLayout = window.matchMedia('(min-width: 761px)');
+function setEditorOrientation() { $('.editor-tabs').setAttribute('aria-orientation', editorLayout.matches ? 'vertical' : 'horizontal'); }
+editorLayout.addEventListener('change', setEditorOrientation);
+setEditorOrientation();
+document.addEventListener('error', event => {
+  const image = event.target;
+  if (image.tagName !== 'IMG') return;
+  if (image.classList.contains('product-image')) {
+    if (image.hasAttribute('srcset')) {
+      image.removeAttribute('srcset');
+      image.removeAttribute('sizes');
+      return;
+    }
+    const placeholder = document.createElement('span');
+    placeholder.className = 'product-image-placeholder';
+    placeholder.innerHTML = icon('image');
+    placeholder.setAttribute('aria-hidden', 'true');
+    image.replaceWith(placeholder);
+  } else {
+    image.alt = t('Изображение недоступно');
+    image.classList.add('image-unavailable');
+  }
+}, true);
 window.addEventListener('studio:language-change',()=>{render();if(state.product)renderEditor();if($('#review-dialog').open)reviewPublication();});
 hydrateIcons();
+setMobileMenu(false);
 $('#catalog-search-shortcut').textContent = /Mac|iPhone|iPad/i.test(navigator.platform) ? '⌘ K' : 'Ctrl K';
-try {
-  const [session, taxonomy, icons] = await Promise.all([api('/api/session'), fetch('/taxonomy.json').then(response => response.json()), fetch('/store-icons.json').then(response=>response.json())]);
-  state.session = session; state.taxonomy = taxonomy; state.storeIcons=icons;
-  state.view = viewFromHash();
-  if (state.view === 'translations') state.filter = 'translation';
-  if (session.pagedCatalog && pagedViews.has(state.view)) acceptWorkspace(await readCatalogWorkspace());
-  else acceptServer(await api('/api/catalog'));
-  if (session.storage === 'postgres') {
-    try {
-      const publication = JSON.parse(sessionStorage.getItem(publicationStorageKey));
-      if (publication?.id) {
-        setPublication(publication);
-        if (publication.queued) watchPublication(publication.id);
-      }
-    } catch { /* The catalog is usable when browser storage is unavailable. */ }
+async function initializeStudio() {
+  try {
+    $('#connection-alert').hidden = true;
+    $('#products-panel').setAttribute('aria-busy', 'true');
+    $('#table-summary').textContent = t('Загрузка каталога…');
+    $('#draft-status').textContent = t('Черновик загружается');
+    const [session, taxonomy, icons] = await Promise.all([api('/api/session'), fetch('/taxonomy.json').then(response => response.json()), fetch('/store-icons.json').then(response => response.json())]);
+    state.session = session; state.taxonomy = taxonomy; state.storeIcons = icons;
+    state.view = viewFromHash();
+    state.filter = state.view === 'translations' ? 'translation' : 'all';
+    if (session.pagedCatalog && pagedViews.has(state.view)) acceptWorkspace(await readCatalogWorkspace());
+    else acceptServer(await api('/api/catalog'));
+    if (session.storage === 'postgres') {
+      try {
+        const publication = JSON.parse(sessionStorage.getItem(publicationStorageKey));
+        if (publication?.id) {
+          setPublication(publication);
+          if (publication.queued) watchPublication(publication.id);
+        }
+      } catch { /* The catalog is usable when browser storage is unavailable. */ }
+    }
+    $('#profile-name').textContent = session.identity;
+    $('#store-link').href = session.storefrontBase || 'https://enkashop.ge';
+    setMobileMenu(false);
+    render();
+  } catch (error) {
+    showAlert(error.message);
+    $('#products-panel').setAttribute('aria-busy', 'false');
+    $('#table-summary').textContent = t('Нет подключения');
+    $('#draft-status').textContent = t('Каталог не загружен');
   }
-  $('#profile-name').textContent = session.identity;
-  $('#store-link').href = session.storefrontBase || 'https://enkashop.ge';
-  setMobileMenu(false);
-  render();
-} catch (error) { showAlert(error.message); $('#sync-status').textContent = t('Нет подключения'); $('#draft-status').textContent = t('Каталог не загружен'); $('#review-publish').disabled = true; }
+}
+await initializeStudio();

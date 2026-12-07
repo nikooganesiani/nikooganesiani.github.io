@@ -5,7 +5,7 @@
   const root = document.documentElement;
   const inner = header.querySelector('.header-inner');
   // Text zoom, font loading and safe areas can change the actual header height.
-  let height = window.matchMedia('(max-width: 640px)').matches ? 56 : window.matchMedia('(max-width: 1024px)').matches ? 128 : 72;
+  let height = window.matchMedia('(width < 640px)').matches ? 56 : window.matchMedia('(width < 1024px)').matches ? 128 : 72;
   function measure(entries) {
     const value = entries?.[0]?.borderBoxSize?.[0]?.blockSize ?? inner.getBoundingClientRect().height;
     if (height === value) return;

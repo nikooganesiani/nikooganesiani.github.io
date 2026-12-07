@@ -63,7 +63,7 @@ function productPageMetadata(product, page = {}, { cardOnly = false, includeDesc
     name: product.name,
     product_name: product.name,
     title: product.name,
-    brand: product.brand || 'ENKA Electronics',
+    brand: product.brand || 'ENKA Shop',
     price: String(parsePrice(product.price)),
     oldPrice: parsePrice(product.oldPrice) > parsePrice(product.price) ? String(parsePrice(product.oldPrice)) : '',
     stockStatus: normalizeStock(product.stockStatus),

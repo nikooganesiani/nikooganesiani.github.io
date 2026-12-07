@@ -4,13 +4,13 @@ const { buildLocalImageSrcset } = require('./build-image-variants.cjs');
 const imageSrcset = globalThis.EnkaCardImages.srcset;
 
 const archiveText = {
-  ka: { title: 'ბლოგი', description: 'ტექნიკის შერჩევის გზამკვლევები და პრაქტიკული რჩევები ENKA Electronics-ისგან.' },
-  ru: { title: 'Блог', description: 'Руководства по выбору техники и практические советы от ENKA Electronics.' },
-  en: { title: 'Blog', description: 'Electronics buying guides and practical advice from ENKA Electronics.' }
+  ka: { title: 'ბლოგი', description: 'ტექნიკის შერჩევის გზამკვლევები და პრაქტიკული რჩევები ENKA Shop-ისგან.' },
+  ru: { title: 'Блог', description: 'Руководства по выбору техники и практические советы от ENKA Shop.' },
+  en: { title: 'Blog', description: 'Electronics buying guides and practical advice from ENKA Shop.' }
 };
 
 async function buildBlog(articles, products, root, localizedProducts = {}) {
-  const { articleMatches, blogLocales, blogPath, blogSections, publishedArticles, renderBlogBlocks, validateBlog } = await import('../admin/public/blog-model.js');
+  const { articleMatches, blogAuthor, blogLocales, blogPath, blogSections, publishedArticles, renderBlogBlocks, validateBlog } = await import('../admin/public/blog-model.js');
   const errors = validateBlog(articles, true);
   if (errors.length) throw new Error('Invalid published blog: ' + errors.join('; '));
   const published = publishedArticles(articles).sort((a, b) => b.rank - a.rank || b.date.localeCompare(a.date) || a.slug.localeCompare(b.slug));
@@ -28,7 +28,8 @@ async function buildBlog(articles, products, root, localizedProducts = {}) {
   };
   const alternatePaths = (locales, slug) => Object.fromEntries(locales.map(locale => [locale, blogPath(locale, slug)]));
   for (const article of published) {
-    const { slug, cover, coverWidth, date, author, updated } = article;
+    const { slug, cover, coverWidth, date, updated } = article;
+    const author = blogAuthor(article.author);
     const locales = blogLocales.filter(locale => article.editions[locale]);
     const alternates = alternatePaths(locales, slug);
     const matches = products.filter(product => articleMatches(article, product));

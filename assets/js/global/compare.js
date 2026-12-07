@@ -72,7 +72,7 @@
   function productHeading(item, index) {
     const { id, product } = item;
     const labelId = 'compareProduct' + index;
-    const remove = `<button type="button" class="absolute end-0.5 top-0.5 inline-grid size-11 place-items-center rounded-control text-slate-600 hover:text-slate-950 hover:bg-slate-100 cursor-pointer motion-safe:transition-colors" data-compare-remove="${escape(id)}" aria-label="შედარებიდან ამოღება" aria-describedby="${labelId}">${window.EnkaIcons.render('close', 16)}</button>`;
+    const remove = `<button type="button" class="absolute end-0.5 top-0.5 inline-grid size-11 place-items-center rounded-control bg-transparent text-muted cursor-pointer motion-safe:transition-colors" data-compare-remove="${escape(id)}" aria-label="შედარებიდან ამოღება" aria-describedby="${labelId}">${window.EnkaIcons.render('close', 16)}</button>`;
     const href = product && window.safeProductLink('/product/' + encodeURIComponent(id) + '/');
     const heading = product
       ? `<a href="${escape(href)}" class="flex flex-col gap-2 rounded-media text-ink hover:text-accent hover:underline underline-offset-4 focus-visible:outline-offset-[-2px]" data-compare-product="${escape(id)}"><span class="compare-image-frame">${imageMarkup(product)}</span><bdi id="${labelId}" data-catalog-content>${escape(product.name)}</bdi></a>`

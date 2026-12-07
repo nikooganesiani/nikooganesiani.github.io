@@ -1,4 +1,4 @@
-# ENKA Electronics
+# ENKA Shop
 
 Статический магазин на Jekyll с Tailwind CSS. Основная локализация — грузинская.
 
@@ -27,7 +27,7 @@ GitHub Actions выполняет полную сборку и проверки 
 
 ## Google Analytics 4 и Google Ads
 
-Идентификатор веб-потока GA4 задаётся в `_config.yml` как `google_analytics_id: "G-…"`. Текущий поток ENKA Electronics — Web: `G-KHQG9C6JQF` (stream ID `16342950626`). Пустое значение выключает интеграцию. Локальные и тестовые домены не отправляют события в рабочий ресурс.
+Идентификатор веб-потока GA4 задаётся в `_config.yml` как `google_analytics_id: "G-…"`. Текущий веб-поток магазина: `G-KHQG9C6JQF` (stream ID `16342950626`). Пустое значение выключает интеграцию. Локальные и тестовые домены не отправляют события в рабочий ресурс.
 
 `assets/js/global/google-analytics.js` использует Advanced Consent Mode v2: Google-тег загружается сразу с `analytics_storage`, `ad_storage`, `ad_user_data`, `ad_personalization: denied`. До согласия и после отказа события передаются в cookieless-режиме Google; `ga-disable` не применяется. Принятие обновляет четыре статуса на `granted`; отказ удаляет Google cookies и возвращает `denied`. Включён `ads_data_redaction`. Выбор повторно проверяется при событиях, возврате в окно и раз в минуту. Изменение согласия не воспроизводит события заново. Meta PageView/ViewContent по-прежнему требуют согласия.
 

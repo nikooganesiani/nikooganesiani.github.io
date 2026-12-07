@@ -8,7 +8,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const button = document.getElementById('submitInlineOrderBtn');
   const status = document.getElementById('inlineOrderStatus');
   const retry = document.getElementById('productCatalogRetry');
-  const titleSuffix = document.querySelector('title')?.dataset.productTitleSuffix || '— ENKA Electronics';
+  const titleSuffix = document.querySelector('title')?.dataset.productTitleSuffix || '— ENKA Shop';
   const descriptionMeta = document.querySelector('meta[name="description"]');
   const descriptionPrefix = descriptionMeta?.dataset.productDescriptionPrefix || '';
   const snapshot = {
@@ -41,7 +41,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('[data-product-name]').forEach(el => { el.textContent = name; });
     document.title = name + ' ' + titleSuffix;
     const titleMeta = document.querySelector('meta[property="og:title"]');
-    if (titleMeta) titleMeta.content = name + ' — ENKA Electronics';
+    if (titleMeta) titleMeta.content = name + ' — ENKA Shop';
     if (descriptionMeta && !keepStatic && product.description !== undefined) {
       descriptionMeta.content = [descriptionPrefix, String(product.description ?? '').trim()].filter(Boolean).join(' ');
     }
@@ -90,7 +90,7 @@ document.addEventListener('DOMContentLoaded', () => {
     availability.textContent = price > 0 ? labels[stock] + '. იხილეთ მსგავსი პროდუქტები ან დაგვიკავშირდით.' : 'ფასისა და ხელმისაწვდომობის დასაზუსტებლად დაგვიკავშირდით.';
     const mobile = document.getElementById('mobileBuyLabel');
     mobile.textContent = available(product) ? 'შეკვეთა' : 'დეტალურად';
-    document.querySelectorAll('[data-product-delivery]').forEach(el => { el.hidden = !available(product); });
+    document.querySelectorAll('[data-product-mobile-benefits]').forEach(el => { el.hidden = !available(product); });
     document.querySelectorAll('.product-mobile-stock').forEach(el => { el.hidden = available(product); });
     const schemaElement = document.getElementById('productSchema');
     if (schemaElement) {
@@ -114,7 +114,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const section = document.getElementById(prefix + 'Section');
     const track = document.getElementById(prefix + 'Scroll');
     if (!section || !track) return;
-    track.innerHTML = products.map(p => window.createProductCardHTML(p, prefix, 'ყიდვა')).join('');
+    track.innerHTML = products.map(p => window.createProductCardHTML(p, prefix)).join('');
     section.hidden = products.length === 0;
     window.bindProductCarousel?.(prefix + 'Scroll', prefix + 'ArrowLeft', prefix + 'ArrowRight');
   }

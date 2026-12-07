@@ -1,33 +1,14 @@
-{%- assign search_frame = 'flex items-center w-full min-w-0 min-h-12 overflow-clip rounded-control border-2 border-brand bg-brand text-muted focus-within:border-brand-dark focus-within:shadow-[0_0_0_3px_rgb(21_93_252_/_10%)] [&_button:focus-visible]:outline-offset-[-3px] [&_input]:flex-1 [&_input]:w-0 [&_input]:min-w-0 [&_input]:h-10 [&_input]:p-0 [&_input]:border-0 [&_input]:bg-transparent [&_input]:text-ink [&_input]:text-[length:14px] [&_input]:leading-normal [&_input::placeholder]:text-muted forced-colors:border-[CanvasText]' -%}
-{%- if include.mobile -%}
-  {%- assign search_input = 'mobileSearchInput' -%}
-  {%- assign search_prefix = 'mobileSearch' -%}
-  {%- assign search_placeholder = 'მოძებნეთ პროდუქტი' -%}
-  {%- assign search_form = 'flex flex-col flex-1 min-h-0 min-w-0' -%}
-  {%- assign search_panel = 'modal-search-results flex-1 border-t border-line' -%}
-  {%- assign search_submit = 'max-[360px]:w-14' -%}
-{%- else -%}
-  {%- assign search_input = 'searchInput' -%}
-  {%- assign search_prefix = 'desktopSearch' -%}
-  {%- assign search_placeholder = 'პროდუქტი, ბრენდი ან მოდელი' -%}
-  {%- assign search_form = 'relative w-full min-w-0 min-[1024px]:max-w-180 max-[1024px]:[grid-column:2_/_4] max-[1024px]:[grid-row:2] max-[640px]:hidden' -%}
-  {%- assign search_panel = 'header-search-results absolute top-[calc(100%_+_8px)] inset-x-0 z-[1] max-h-[min(480px,_calc(100dvh_-_var(--site-header-height)_-_28px))] @container border border-[color:light-dark(#e4e8ee,var(--color-night-line))] shadow-[0_12px_32px_rgb(28_38_56_/_10%)]' -%}
-  {%- assign search_submit = '' -%}
-{%- endif -%}
-<form class="{{ search_form }}" role="search" aria-label="პროდუქტის ძიება" action="{{ '/search/' | relative_url }}" method="get">
-  {% if include.mobile %}
-  <div class="shrink-0 px-(--modal-gutter) pt-1 pb-3">
-  {% endif %}
-    <div class="{{ search_frame }}" data-field-frame>
-      <div class="flex flex-1 items-center min-w-0 self-stretch rounded-[calc(var(--radius-control)_-_2px)] corner-smooth bg-canvas ps-3">
-        <input type="search" name="result" id="{{ search_input }}" aria-label="პროდუქტის ძიება" placeholder="{{ search_placeholder }}" autocomplete="off" enterkeyhint="search" maxlength="200"{% if include.mobile %} data-modal-initial-focus class="text-base!"{% endif %}>
-        <button type="button" id="{{ search_prefix }}Clear" class="hidden [&.show]:inline-flex items-center justify-center shrink-0 w-11 h-11 rounded-control bg-transparent text-muted cursor-pointer hover:text-ink" aria-label="ძიების გასუფთავება">{% include icons.html name='close' size=17 trigger='click' %}</button>
-        {% include photo-search-trigger.html %}
-      </div>
-      <button type="submit" id="{{ search_prefix }}Btn" class="inline-flex min-h-11 w-20 shrink-0 self-stretch cursor-pointer items-center justify-center rounded-e-[calc(var(--radius-control)_-_2px)] corner-smooth bg-brand text-white hover:bg-brand-dark focus-visible:outline-white! motion-safe:transition-colors {{ search_submit }}" aria-label="ძიება">{% include icons.html name='search' size=19 %}</button>
+{%- assign search_frame = 'flex items-center w-full min-w-0 min-h-12 overflow-clip rounded-media border-2 border-brand bg-brand text-muted focus-within:border-brand-dark focus-within:shadow-[0_0_0_3px_rgb(21_93_252_/_10%)] [&_button:focus-visible]:outline-offset-[-3px] [&_input]:flex-1 [&_input]:w-0 [&_input]:min-w-0 [&_input]:h-10 [&_input]:p-0 [&_input]:border-0 [&_input]:bg-transparent [&_input]:text-ink [&_input]:text-[length:14px] [&_input]:leading-normal [&_input::placeholder]:text-muted forced-colors:border-[CanvasText]' -%}
+<form class="header-search relative flex items-center w-full min-w-0 max-[1024px]:[grid-column:2_/_4] max-[1024px]:[grid-row:2]" role="search" aria-label="პროდუქტის ძიება" action="{{ '/search/' | relative_url }}" method="get">
+  <button type="button" id="headerSearchClose" class="header-search-close hidden size-11 shrink-0 cursor-pointer items-center justify-center rounded-control text-muted hover:bg-surface hover:text-ink rtl:[&_svg]:-scale-x-100" aria-label="დახურვა">{% include icons.html name='chevron-left' size=22 %}</button>
+  <div class="{{ search_frame }}" data-field-frame>
+    <div class="relative flex flex-1 items-center min-w-0 self-stretch rounded-[calc(var(--radius-media)_-_2px)] bg-surface ps-3 max-[640px]:ps-2 [&>[data-photo-search]]:rounded-e-[calc(var(--radius-media)_-_2px)]">
+      <input type="search" name="result" id="searchInput" class="max-[640px]:text-base!" aria-label="პროდუქტის ძიება" placeholder="პროდუქტი, ბრენდი ან მოდელი" autocomplete="off" enterkeyhint="search" maxlength="200">
+      <span class="header-search-placeholder pointer-events-none absolute inset-s-2 inset-e-11 hidden truncate text-base text-muted" aria-hidden="true"><span>ძიება</span><span class="hidden">მოძებნეთ პროდუქტი</span></span>
+      <button type="button" id="desktopSearchClear" class="header-search-clear hidden [&.show]:inline-flex items-center justify-center shrink-0 w-11 h-11 rounded-control bg-transparent text-muted cursor-pointer hover:text-ink" aria-label="ძიების გასუფთავება">{% include icons.html name='close' size=17 trigger='click' %}</button>
+      {% include photo-search-trigger.html %}
     </div>
-  {% if include.mobile %}
+    <button type="submit" id="desktopSearchBtn" class="inline-flex min-h-11 w-20 max-[640px]:w-11 shrink-0 self-stretch cursor-pointer items-center justify-center rounded-e-[calc(var(--radius-media)_-_2px)] bg-brand text-white focus-visible:outline-white!" aria-label="ძიება">{% include icons.html name='search' size=19 %}</button>
   </div>
-  {% endif %}
-  <div id="{{ search_prefix }}Results" class="{{ search_panel }} flex flex-col min-h-0 overflow-hidden bg-canvas text-ink [&_:is(a,button):focus-visible]:outline-offset-[-2px]" role="region" aria-label="ძიების შედეგები" hidden></div>
+  <div id="desktopSearchResults" class="header-search-results absolute top-[calc(100%_+_8px)] inset-x-0 z-[1] @container border border-[color:light-dark(#e4e8ee,var(--color-night-line))] shadow-[0_12px_32px_rgb(28_38_56_/_10%)] flex flex-col min-h-0 overflow-hidden bg-canvas text-ink [&_:is(a,button):focus-visible]:outline-offset-[-2px]" role="region" aria-label="ძიების შედეგები" hidden></div>
 </form>

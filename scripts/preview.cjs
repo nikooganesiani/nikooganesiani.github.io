@@ -30,6 +30,34 @@ function proxyStudio(target, res, type) {
   res.on('close', () => request.destroy());
 }
 
+function studioCatalogUrl(locale) {
+  const target = new URL('/published/catalog', studioOrigin);
+  if (['ru', 'en'].includes(locale)) target.searchParams.set('lang', locale);
+  return target;
+}
+
+async function mockProduct(id, locale, res) {
+  res.setHeader('Content-Type', types['.json']);
+  try {
+    if (catalogError) throw new Error('Catalog unavailable');
+    let catalog;
+    if (studio) {
+      const upstream = await fetch(studioCatalogUrl(locale), { signal: AbortSignal.timeout(5000) });
+      if (!upstream.ok) throw new Error('Studio catalog unavailable');
+      catalog = await upstream.json();
+    } else {
+      catalog = JSON.parse(await fs.promises.readFile(catalogFile, 'utf8'));
+    }
+    const products = Array.isArray(catalog) ? catalog : catalog?.products;
+    if (!Array.isArray(products)) throw new Error('Invalid preview catalog');
+    const product = products.find(item => String(item?.id) === id);
+    if (!product) { res.writeHead(404).end('{}'); return; }
+    res.end(JSON.stringify(product));
+  } catch {
+    res.writeHead(503).end('{}');
+  }
+}
+
 http.createServer((req, res) => {
   let url, pathname;
   try { url = new URL(req.url, 'http://localhost'); pathname = decodeURIComponent(url.pathname); } catch { res.writeHead(400).end(); return; }
@@ -39,15 +67,17 @@ http.createServer((req, res) => {
     proxyStudio(pathname, res, types['.webp']);
     return;
   }
+  const productRoute = mock && req.method === 'GET' && /^\/v1\/products\/([^/]+)$/.exec(pathname);
+  if (productRoute) {
+    void mockProduct(productRoute[1], url.searchParams.get('lang'), res);
+    return;
+  }
   if (mock && pathname.startsWith('/__preview/')) {
     res.setHeader('Content-Type', 'application/json');
     if (pathname === '/__preview/catalog') {
       if (catalogError) { res.writeHead(503).end('{}'); return; }
       if (studio) {
-        const target = new URL('/published/catalog', studioOrigin);
-        const locale = url.searchParams.get('lang');
-        if (['ru', 'en'].includes(locale)) target.searchParams.set('lang', locale);
-        proxyStudio(target, res, types['.json']);
+        proxyStudio(studioCatalogUrl(url.searchParams.get('lang')), res, types['.json']);
         return;
       }
       try { res.end(fs.readFileSync(catalogFile)); } catch { res.writeHead(503).end('{}'); } return;

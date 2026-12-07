@@ -49,6 +49,7 @@
   <h1 class="text-2xl font-semibold mb-5">{{ listing_title | escape }}</h1>
   {{ category_fallback }}
 {% else %}
+  {% if listing_products.size > 0 %}{% assign listing_preview_controls = true %}{% endif %}
   {% include listing/layout.html grid_id='catalogContainer' count_id='productCountBadge' %}
   <noscript>{{ category_fallback }}</noscript>
 {% endif %}

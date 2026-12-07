@@ -374,7 +374,18 @@ export default {
   ],
   "campaigns": [],
   "heroes": [
-    {"id":"promo-1","type":"image","image":"/img/banners/banner1.webp","link":"/product/z55ultra/","title":{"ka":"იყავი კავშირზე. შენი სტილით.","ru":"Оставайтесь на связи в своём стиле","en":"Stay connected in your style"},"enabled":true}
+    {
+      "id": "promo-1",
+      "type": "image",
+      "image": "/img/banners/banner1.webp",
+      "link": "/product/z55ultra/",
+      "title": {
+        "ka": "იყავი კავშირზე. შენი სტილით.",
+        "ru": "Оставайтесь на связи в своём стиле",
+        "en": "Stay connected in your style"
+      },
+      "enabled": true
+    }
   ],
   "strings": {
     "სარეკლამო ანალიტიკის არჩევანი": {
@@ -532,14 +543,6 @@ export default {
     "რჩეულები ინახება ამ ბრაუზერში.": {
       "ru": "Избранное сохраняется в этом браузере.",
       "en": "Favorites are saved in this browser."
-    },
-    "პროდუქტის ბმული": {
-      "ru": "Ссылка на товар",
-      "en": "Product link"
-    },
-    "ავტომატური კოპირება ვერ მოხერხდა. მონიშნეთ და დააკოპირეთ ბმული.": {
-      "ru": "Не удалось скопировать автоматически. Выделите и скопируйте ссылку.",
-      "en": "Automatic copying failed. Select and copy the link."
     },
     "ბმული": {
       "ru": "Ссылка",
@@ -973,9 +976,9 @@ export default {
       "ru": "Недавно просмотренные товары",
       "en": "Recently viewed products"
     },
-    "ჩვენ შესახებ – ENKA Electronics": {
-      "ru": "О нас — ENKA Electronics",
-      "en": "About us – ENKA Electronics"
+    "ჩვენ შესახებ – ENKA Shop": {
+      "ru": "О нас — ENKA Shop",
+      "en": "About us – ENKA Shop"
     },
     "დახმარება გჭირდებათ?": {
       "ru": "тебе нужна помощь?",
@@ -1041,13 +1044,13 @@ export default {
       "ru": "например ТНENKAЭлектроника…",
       "en": "e.g. TNENKAElectronics…"
     },
-    "ტექნიკის ონლაინ მაღაზია – ENKA Electronics": {
-      "ru": "Интернет-магазин оборудования – ENKA Electronics",
-      "en": "Hardware online store – ENKA Electronics"
+    "ონლაინ მაღაზია – ENKA Shop": {
+      "ru": "Интернет-магазин – ENKA Shop",
+      "en": "Online store – ENKA Shop"
     },
-    "ENKA Electronics — ტექნიკა თქვენი ყოველდღიურობისთვის": {
-      "ru": "«ENKA Electronics» — технологии для вашей повседневной жизни",
-      "en": "ENKA Electronics — technology for your everyday life"
+    "ENKA Shop — ნივთები ყოველდღიური საჭიროებებისთვის": {
+      "ru": "ENKA Shop — товары на каждый день",
+      "en": "ENKA Shop — products for everyday life"
     },
     "იყავი კავშირზე. შენი სტილით.": {
       "ru": "Оставайтесь на связи. в твоем стиле",
@@ -1065,13 +1068,13 @@ export default {
       "ru": ". Пожалуйста, включите JavaScript для поиска и заказа онлайн.",
       "en": ". Please enable JavaScript to search and order online."
     },
-    "ტექნიკის ონლაინ მაღაზია — ENKA Electronics": {
-      "ru": "Интернет-магазин бытовой техники — ENKA Electronics",
-      "en": "Hardware online store — ENKA Electronics"
+    "ონლაინ მაღაზია — ENKA Shop": {
+      "ru": "Интернет-магазин — ENKA Shop",
+      "en": "Online store — ENKA Shop"
     },
-    "ტექნიკა სახლისთვის, სამზარეულოსთვის და ყოველდღიურობისთვის. ENKA Electronics — უფასო მიწოდება საქართველოში და გადახდა მიღებისას.": {
-      "ru": "Техника для дома, кухни и быта. ENKA Electronics — бесплатная доставка по Грузии и наложенным платежом.",
-      "en": "Appliances for home, kitchen and everyday life. ENKA Electronics — free shipping in Georgia and cash on delivery."
+    "ტექნიკა, ხელსაწყოები და სხვა ნივთები სახლისთვის და ყოველდღიური საჭიროებებისთვის. ENKA Shop-ში მიწოდება უფასოა მთელ საქართველოში. გადაიხადეთ მიღებისას.": {
+      "ru": "Техника, инструменты и другие товары для дома и на каждый день. ENKA Shop доставляет бесплатно по всей Грузии. Оплата при получении.",
+      "en": "Shop appliances, tools and other everyday essentials at ENKA Shop. Free delivery across Georgia and payment on delivery."
     },
     "სპეციალური შეთავაზებები": {
       "ru": "Специальные предложения",
@@ -1085,9 +1088,9 @@ export default {
       "ru": "Предложение 1: Оставайтесь на связи. в твоем стиле",
       "en": "Suggestion 1: Stay connected. in your style"
     },
-    "კატალოგი – ENKA Electronics": {
-      "ru": "Каталог – ENKA Electronics",
-      "en": "Catalog – ENKA Electronics"
+    "კატალოგი – ENKA Shop": {
+      "ru": "Каталог – ENKA Shop",
+      "en": "Catalog – ENKA Shop"
     },
     "ქართული": {
       "ru": "грузинский",
@@ -1117,17 +1120,17 @@ export default {
       "ru": "Гаджеты",
       "en": "Gadgets"
     },
-    "კატალოგი — ENKA Electronics": {
-      "ru": "Каталог — ENKA Electronics",
-      "en": "Catalog — ENKA Electronics"
+    "კატალოგი — ENKA Shop": {
+      "ru": "Каталог — ENKA Shop",
+      "en": "Catalog — ENKA Shop"
     },
-    "ტექნიკის სრული კატალოგი: სამზარეულო, სახლის მოვლა, ელექტრონიკა და აქსესუარები. შეარჩიეთ კატეგორია და ფასი — უფასო მიწოდება საქართველოში.": {
-      "ru": "Полный каталог техники: кухня, товары для дома, электроника и аксессуары. Выберите категорию и цену — доставка по Грузии бесплатная.",
-      "en": "Complete catalog of appliances: kitchen, home care, electronics and accessories. Select category and price — free delivery in Georgia."
+    "ENKA Shop-ის კატალოგში ნახავთ ტექნიკას, ხელსაწყოებს, აქსესუარებსა და სხვა ნივთებს. გაფილტრეთ კატეგორიით და ფასით. მიწოდება უფასოა მთელ საქართველოში.": {
+      "ru": "В каталоге ENKA Shop есть техника, инструменты, аксессуары и другие товары. Фильтруйте по категории и цене. Доставка по Грузии бесплатная.",
+      "en": "Explore appliances, tools, accessories and more at ENKA Shop. Filter by category and price, with free delivery across Georgia."
     },
-    "ENKA Electronics — მთავარი": {
-      "ru": "ENKA Electronics — Главная",
-      "en": "ENKA Electronics — Home"
+    "ENKA Shop — მთავარი": {
+      "ru": "ENKA Shop — Главная",
+      "en": "ENKA Shop — Home"
     },
     "გადაიხადეთ ადგილზე ნაღდი ფულით ან ბარათით, კურიერთან შეთანხმებით.": {
       "ru": "Оплата на месте наличными или картой по согласованию с курьером.",
@@ -1225,21 +1228,21 @@ export default {
       "ru": "Подробности о компании",
       "en": "Company details"
     },
-    "ტექნიკა თქვენი ყოველდღიურობისთვის. მარტივი არჩევანი, გასაგები პირობები და დახმარება შეკვეთიდან მიღებამდე.": {
-      "ru": "Технологии для вашей повседневной жизни. Легкий выбор, понятные условия и помощь от заказа до доставки.",
-      "en": "Technology for your everyday life. Easy selection, clear terms and help from order to delivery."
+    "ტექნიკა და სხვა ნივთები ყოველდღიური საჭიროებებისთვის. დაგეხმარებით არჩევასა და შეკვეთაში.": {
+      "ru": "Техника и другие товары на каждый день. Поможем выбрать товар и оформить заказ.",
+      "en": "Appliances and other everyday essentials. We can help you choose a product and place your order."
     },
     "თქვენი ონლაინ მაღაზია": {
       "ru": "Ваш интернет-магазин",
       "en": "Your online store"
     },
-    "ENKA Electronics ტექნიკის ონლაინ მაღაზიაა. აქ იპოვით პროდუქტებს სახლისთვის, სამზარეულოსთვის, თავის მოვლისა და ყოველდღიური საჭიროებებისთვის.": {
-      "ru": "ENKA Electronics — интернет-магазин техники. Здесь вы найдёте товары для дома, кухни, ухода за собой и повседневных нужд.",
-      "en": "ENKA Electronics is an online appliance store. Here you will find products for your home, kitchen, personal care and everyday needs."
+    "ENKA Shop ქართული ონლაინ მაღაზიაა. კატალოგში ყველაზე დიდი არჩევანი ტექნიკის კატეგორიაშია. აქვე იპოვით ხელსაწყოებს, აქსესუარებსა და სხვა ნივთებს სახლისა და ყოველდღიური საჭიროებებისთვის.": {
+      "ru": "ENKA Shop — грузинский интернет-магазин. Техника занимает основную часть каталога. Здесь также есть инструменты, аксессуары и другие товары для дома и на каждый день.",
+      "en": "ENKA Shop is a Georgian online store. Appliances make up most of our catalog, alongside tools, accessories and other products for your home and everyday life."
     },
-    "ჩვენი მიზანია, ტექნიკის შეკვეთა იყოს მარტივი: შეარჩიეთ პროდუქტი, დატოვეთ საკონტაქტო ინფორმაცია და დანარჩენ დეტალებს ოპერატორთან შეათანხმებთ.": {
+    "შეარჩიეთ პროდუქტი და დატოვეთ საკონტაქტო ინფორმაცია. შეკვეთის დეტალების დასაზუსტებლად დაგიკავშირდებით.": {
       "ru": "Выберите товар и оставьте контакты. Мы свяжемся с вами, чтобы уточнить детали заказа.",
-      "en": "Choose a product and leave your contact details. Our team will get in touch to confirm the rest of your order."
+      "en": "Choose a product and leave your contact details. We’ll get in touch to confirm your order details."
     },
     "დაათვალიერეთ კატალოგი": {
       "ru": "Просмотрите каталог",
@@ -1293,21 +1296,21 @@ export default {
       "ru": "Напишите нам или позвоните - мы Вам поможем.",
       "en": "Write us or call us - we will help you."
     },
-    "ჩვენ შესახებ — ENKA Electronics": {
-      "ru": "О нас — ENKA Electronics",
-      "en": "About us — ENKA Electronics"
+    "ჩვენ შესახებ — ENKA Shop": {
+      "ru": "О нас — ENKA Shop",
+      "en": "About us — ENKA Shop"
     },
-    "გაიცანით ENKA Electronics — ტექნიკის ონლაინ მაღაზია საქართველოში. უფასო მიწოდება, ადგილზე გადახდა და დახმარება არჩევანის გაკეთებაში.": {
-      "ru": "Познакомьтесь с ENKA Electronics — интернет-магазином бытовой техники в Грузии. Бесплатная доставка, оплата на месте и помощь в выборе.",
-      "en": "Get to know ENKA Electronics — an online hardware store in Georgia. Free delivery, on-site payment and help to choose."
+    "გაიცანით ENKA Shop — ონლაინ მაღაზია საქართველოში, სადაც დაგხვდებათ ტექნიკა და სხვა ყოველდღიური ნივთები. უფასო მიწოდება და გადახდა მიღებისას.": {
+      "ru": "ENKA Shop — интернет-магазин техники и других товаров на каждый день в Грузии. Бесплатная доставка и оплата при получении.",
+      "en": "Meet ENKA Shop, an online store for appliances and other everyday products in Georgia. Free delivery and payment on delivery."
     },
     "საინფორმაციო გვერდები": {
       "ru": "Информационные страницы",
       "en": "Information pages"
     },
-    "კონტაქტები – ENKA Electronics": {
-      "ru": "Контакты — ENKA Electronics",
-      "en": "Contacts – ENKA Electronics"
+    "კონტაქტები – ENKA Shop": {
+      "ru": "Контакты — ENKA Shop",
+      "en": "Contacts – ENKA Shop"
     },
     "ENKA / დაგვიკავშირდით": {
       "ru": "ENKA / Свяжитесь с нами",
@@ -1389,17 +1392,17 @@ export default {
       "ru": "Не отправляйте нам полный номер своей карты, CVV/CVC или одноразовый банковский код.",
       "en": "Do not send us your full card number, CVV/CVC or one-time bank code."
     },
-    "კონტაქტები — ENKA Electronics": {
-      "ru": "Контакты — ENKA Electronics",
-      "en": "Contacts — ENKA Electronics"
+    "კონტაქტები — ENKA Shop": {
+      "ru": "Контакты — ENKA Shop",
+      "en": "Contacts — ENKA Shop"
     },
-    "დაუკავშირდით ENKA Electronics-ს: +995 551 17 89 90, WhatsApp, ელფოსტა და Facebook. ყოველდღე 09:00–22:00. კომპანიის რეკვიზიტები და იურიდიული მისამართი.": {
-      "ru": "Свяжитесь с «ENKA Electronics»: +995 551 17 89 90, WhatsApp, электронная почта и Facebook. Ежедневно с 09:00 до 22:00. Реквизиты компании и юридический адрес.",
-      "en": "Contact ENKA Electronics: +995 551 17 89 90, WhatsApp, Email and Facebook. Every day from 09:00 to 22:00. Company details and legal address."
+    "დაუკავშირდით ENKA Shop-ს: +995 551 17 89 90, WhatsApp, ელფოსტა და Facebook. ყოველდღე 09:00–22:00. კომპანიის რეკვიზიტები და იურიდიული მისამართი.": {
+      "ru": "Свяжитесь с «ENKA Shop»: +995 551 17 89 90, WhatsApp, электронная почта и Facebook. Ежедневно с 09:00 до 22:00. Реквизиты компании и юридический адрес.",
+      "en": "Contact ENKA Shop: +995 551 17 89 90, WhatsApp, Email and Facebook. Every day from 09:00 to 22:00. Company details and legal address."
     },
-    "გადახდა და მიწოდება – ENKA Electronics": {
-      "ru": "Оплата и доставка – ENKA Electronics",
-      "en": "Payment and delivery – ENKA Electronics"
+    "გადახდა და მიწოდება – ENKA Shop": {
+      "ru": "Оплата и доставка – ENKA Shop",
+      "en": "Payment and delivery – ENKA Shop"
     },
     "ENKA / შეკვეთა და მიღება": {
       "ru": "ENKA / заказ и прием",
@@ -1585,17 +1588,17 @@ export default {
       "ru": "Соответственно.",
       "en": "Accordingly."
     },
-    "გადახდა და მიწოდება — ENKA Electronics": {
-      "ru": "Оплата и доставка — ENKA Electronics",
-      "en": "Payment and Shipping — ENKA Electronics"
+    "გადახდა და მიწოდება — ENKA Shop": {
+      "ru": "Оплата и доставка — ENKA Shop",
+      "en": "Payment and Shipping — ENKA Shop"
     },
-    "ENKA Electronics-ის უფასო მიწოდება მთელ საქართველოში. თბილისში 1–2, რეგიონებში 1–3 სამუშაო დღე. ადგილზე გადახდა ნაღდი ფულით ან ბარათით და შეკვეთის სტატუსის შემოწმება.": {
-      "ru": "Бесплатная доставка ENKA Electronics по всей Грузии. 1-2 рабочих дня в Тбилиси, 1-3 рабочих дня в регионах. Оплата на месте наличными или картой и проверка статуса заказа.",
-      "en": "Free delivery of ENKA Electronics throughout Georgia. 1-2 working days in Tbilisi, 1-3 working days in the regions. On-site payment by cash or card and order status check."
+    "ENKA Shop-ის უფასო მიწოდება მთელ საქართველოში. თბილისში 1–2, რეგიონებში 1–3 სამუშაო დღე. ადგილზე გადახდა ნაღდი ფულით ან ბარათით და შეკვეთის სტატუსის შემოწმება.": {
+      "ru": "Бесплатная доставка ENKA Shop по всей Грузии. 1-2 рабочих дня в Тбилиси, 1-3 рабочих дня в регионах. Оплата на месте наличными или картой и проверка статуса заказа.",
+      "en": "Free delivery of ENKA Shop throughout Georgia. 1-2 working days in Tbilisi, 1-3 working days in the regions. On-site payment by cash or card and order status check."
     },
-    "კონფიდენციალურობის პოლიტიკა – ENKA Electronics": {
-      "ru": "Политика конфиденциальности — ENKA Electronics",
-      "en": "Privacy Policy – ENKA Electronics"
+    "კონფიდენციალურობის პოლიტიკა – ENKA Shop": {
+      "ru": "Политика конфиденциальности — ENKA Shop",
+      "en": "Privacy Policy – ENKA Shop"
     },
     "კონფიდენციალურობის პოლიტიკა": {
       "ru": "Политика конфиденциальности",
@@ -1877,21 +1880,21 @@ export default {
       "ru": ". В случае нарушения прав вы можете обратиться в надзорный орган, определенный законом, или в суд.",
       "en": ". In case of violation of rights, you can apply to the supervisory body defined by the law or to the court."
     },
-    "კონფიდენციალურობის პოლიტიკა — ENKA Electronics": {
-      "ru": "Политика конфиденциальности — ENKA Electronics",
-      "en": "Privacy Policy — ENKA Electronics"
+    "კონფიდენციალურობის პოლიტიკა — ENKA Shop": {
+      "ru": "Политика конфиденциальности — ENKA Shop",
+      "en": "Privacy Policy — ENKA Shop"
     },
-    "როგორ ამუშავებს ENKA Electronics შეკვეთისა და საიტის მონაცემებს. ქუქიები, Meta-ს სარეკლამო ანალიტიკის არჩევანი, მონაცემთა შენახვა და თქვენი უფლებები.": {
-      "ru": "Как компания «ENKA Electronics» обрабатывает данные о заказах и объектах. Файлы cookie, варианты мета-рекламной аналитики, хранение данных и ваши права.",
-      "en": "How ENKA Electronics processes order and site data. Cookies, Meta Advertising Analytics Choices, Data Storage and Your Rights."
+    "როგორ ამუშავებს ENKA Shop შეკვეთისა და საიტის მონაცემებს. ქუქიები, Meta-ს სარეკლამო ანალიტიკის არჩევანი, მონაცემთა შენახვა და თქვენი უფლებები.": {
+      "ru": "Как компания «ENKA Shop» обрабатывает данные о заказах и объектах. Файлы cookie, варианты мета-рекламной аналитики, хранение данных и ваши права.",
+      "en": "How ENKA Shop processes order and site data. Cookies, Meta Advertising Analytics Choices, Data Storage and Your Rights."
     },
     "ამ გვერდზე": {
       "ru": "на этой странице",
       "en": "on this page"
     },
-    "გარანტია და დაბრუნება – ENKA Electronics": {
-      "ru": "Гарантия и возврат – ENKA Electronics",
-      "en": "Warranty and Returns – ENKA Electronics"
+    "გარანტია და დაბრუნება – ENKA Shop": {
+      "ru": "Гарантия и возврат – ENKA Shop",
+      "en": "Warranty and Returns – ENKA Shop"
     },
     "ENKA / შეძენის შემდეგ": {
       "ru": "ENKA / после покупки",
@@ -2021,13 +2024,13 @@ export default {
       "ru": "Грузинское агентство по конкуренции и защите прав потребителей",
       "en": "Georgian Competition and Consumer Protection Agency"
     },
-    "გარანტია და დაბრუნება — ENKA Electronics": {
-      "ru": "Гарантия и возврат — ENKA Electronics",
-      "en": "Warranty and Returns — ENKA Electronics"
+    "გარანტია და დაბრუნება — ENKA Shop": {
+      "ru": "Гарантия и возврат — ENKA Shop",
+      "en": "Warranty and Returns — ENKA Shop"
     },
-    "ENKA Electronics-ის გარანტიისა და დაბრუნების პირობები: ნაკლიანი საქონელი, 14-დღიანი უარის თქმის უფლება, თანხის ანაზღაურება და ჩამოსატვირთი განცხადების ნიმუში.": {
-      "ru": "Гарантия и условия возврата компании «ENKA Electronics»: дефектный товар, 14-дневное право на отказ, возврат средств и загружаемая форма заявления.",
-      "en": "ENKA Electronics warranty and return conditions: defective goods, 14-day right of withdrawal, refund and downloadable application form."
+    "ENKA Shop-ის გარანტიისა და დაბრუნების პირობები: ნაკლიანი საქონელი, 14-დღიანი უარის თქმის უფლება, თანხის ანაზღაურება და ჩამოსატვირთი განცხადების ნიმუში.": {
+      "ru": "Гарантия и условия возврата компании «ENKA Shop»: дефектный товар, 14-дневное право на отказ, возврат средств и загружаемая форма заявления.",
+      "en": "ENKA Shop warranty and return conditions: defective goods, 14-day right of withdrawal, refund and downloadable application form."
     },
     "აეროგრილი": {
       "ru": "Аэрогрили",
@@ -2257,17 +2260,17 @@ export default {
       "ru": "весы",
       "en": "scales"
     },
-    "ძიება – ENKA Electronics": {
-      "ru": "Поиск – ENKA Electronics",
-      "en": "Search – ENKA Electronics"
+    "ძიება – ENKA Shop": {
+      "ru": "Поиск – ENKA Shop",
+      "en": "Search – ENKA Shop"
     },
-    "ძიება — ENKA Electronics": {
-      "ru": "Поиск — ENKA Electronics",
-      "en": "Search — ENKA Electronics"
+    "ძიება — ENKA Shop": {
+      "ru": "Поиск — ENKA Shop",
+      "en": "Search — ENKA Shop"
     },
-    "მოძებნეთ ტექნიკა დასახელებით, ბრენდით ან მოდელით ENKA Electronics-ში. შეადარეთ ფასები და შეარჩიეთ სასურველი პროდუქტი.": {
-      "ru": "Найдите технику по названию, марке или модели в компании «ENKA Electronics». Сравните цены и выберите нужный товар.",
-      "en": "Search for appliances by name, brand or model at ENKA Electronics. Compare prices and choose the desired product."
+    "მოძებნეთ პროდუქტი დასახელებით, ბრენდით ან მოდელით ENKA Shop-ში. შეადარეთ ფასები და შეარჩიეთ სასურველი ნივთი.": {
+      "ru": "Ищите товары в ENKA Shop по названию, бренду или модели и сравнивайте цены.",
+      "en": "Find products at ENKA Shop by name, brand or model and compare prices."
     },
     "შედეგებში ძიება": {
       "ru": "Результаты поиска",
@@ -2276,10 +2279,6 @@ export default {
     "მალე": {
       "ru": "скоро",
       "en": "soon"
-    },
-    "ბმული დაკოპირდა": {
-      "ru": "Ссылка скопирована",
-      "en": "The link has been copied"
     },
     "წაშლა რჩეულებიდან": {
       "ru": "Удалить из избранного",
@@ -3088,10 +3087,30 @@ export default {
     "ყველას დაშვება": {
       "ru": "Разрешить всё",
       "en": "Allow all"
+    },
+    "ონლაინ მაღაზია": {
+      "ru": "Интернет-магазин",
+      "en": "Online store"
+    },
+    "ENKA Shop ონლაინ მაღაზიაა საქართველოში. შეარჩიეთ ტექნიკა და სხვა ყოველდღიური ნივთები. მიწოდება უფასოა, გადაიხდით მიღებისას.": {
+      "ru": "ENKA Shop — интернет-магазин в Грузии. Техника и другие товары на каждый день с бесплатной доставкой и оплатой при получении.",
+      "en": "ENKA Shop is an online store in Georgia. Shop appliances and other everyday essentials with free delivery and payment on delivery."
+    },
+    "შესაძლოა, ასეთი გვერდი არ არსებობს ან ბმული აღარ მოქმედებს. დაგეხმარებით სასურველი პროდუქტის პოვნაში.": {
+      "ru": "Возможно, страница не существует или ссылка устарела. Поможем найти нужный товар.",
+      "en": "This page may not exist or the link may be outdated. We can help you find the product you’re looking for."
+    },
+    "დაგეხმარებით სასურველი პროდუქტის პოვნაში.": {
+      "ru": "Поможем найти нужный товар.",
+      "en": "We can help you find the product you’re looking for."
+    },
+    "ENKA Shop. უფასო მიწოდება საქართველოში და გადახდა მიღებისას.": {
+      "ru": "ENKA Shop. Бесплатная доставка по Грузии и оплата при получении.",
+      "en": "ENKA Shop. Free delivery across Georgia and payment on delivery."
     }
   },
   "company": {
-    "name": "ENKA Electronics",
+    "name": "ENKA Shop",
     "legal_name": "ინდივიდუალური მეწარმე ნინო ქურიძე",
     "registration": "01030037652",
     "address": "თბილისი, გიორგი ცაბაძის ქ. N8",

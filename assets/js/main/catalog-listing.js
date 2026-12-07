@@ -236,7 +236,7 @@
       const heading = state.sub !== 'all' ? subTitle(state.category, state.sub) : state.category === 'all' ? 'ყველა პროდუქტი' : categoryTitle;
       if (!search) text('categoryTitleText', heading);
       const title = search ? (window.enkaI18n?.t('ძიება') || 'ძიება') + (state.query ? ' · ' + state.query : '') : window.enkaI18n?.t(heading) || heading;
-      document.title = title + ' – ENKA Electronics';
+      document.title = title + ' – ENKA Shop';
     }
 
     function renderPills(source, remote) {
@@ -615,6 +615,7 @@
     function render({ append = false, writePrices = true, animate = false } = {}) {
       const discovery = search && !state.query;
       const returningFromDiscovery = discoveryPanel && !discoveryPanel.hidden;
+      if (facets.inert && grid.firstElementChild?.dataset.productId) animate = false;
       let before;
       if (animate && !append && !discovery && !returningFromDiscovery && !reducedMotion.matches) {
         before = mobilePositions ?? capturePositions();
@@ -629,12 +630,14 @@
       }
       hide('listingDiscovery', !discovery);
       if (discovery || !loaded) {
-        hide('filtersBar', true);
         hide('activeFilters', true);
-        sidebar.hidden = true;
         hide('listingPillsWrapper', true);
         hide('loadMoreContainer', true);
-        hide('gridToggleBtn', true);
+        if (!facets.inert) {
+          hide('filtersBar', true);
+          sidebar.hidden = true;
+          hide('gridToggleBtn', true);
+        }
         if (search) text('listingSearchTitle', window.enkaI18n?.t(discovery ? 'ძიება' : 'ძიების შედეგები') || (discovery ? 'ძიება' : 'ძიების შედეგები'));
         if (discovery) status.textContent = '';
         return;
@@ -663,6 +666,9 @@
       sidebar.hidden = !showTools || !hasFacets;
       filterButton.hidden = sidebar.hidden;
       sortMenu.hidden = total < 2;
+      filterButton.disabled = false;
+      sortMenu.inert = false;
+      facets.inert = false;
 
       hide('gridToggleBtn', !total);
       state.page = Math.min(state.page, Math.max(1, Math.ceil(total / pageSize)));
@@ -678,15 +684,10 @@
           (returningFromDiscovery || !grid.firstElementChild?.classList.contains('listing-empty'));
         let action;
         if (canReset) action = emptyState('პროდუქტები ვერ მოიძებნა', 'სცადეთ სხვა ფასი ან გაასუფთავეთ არჩეული ფილტრები.', 'ფილტრების გასუფთავება', resetFilters);
-        else if (search) action = emptyState('პროდუქტები ვერ მოიძებნა', 'შეამოწმეთ მართლწერა ან სცადეთ ბრენდის, მოდელის ან პროდუქტის ტიპის მოძებნა.', 'ძიების შეცვლა', event => {
-          if (searchInput?.getClientRects().length) { searchInput.focus(); searchInput.select(); }
-          else {
-            window.openAppModal('searchModalMobile', event.currentTarget);
-            const input = byId('mobileSearchInput');
-            input.value = state.query;
-            input.dispatchEvent(new Event('input', { bubbles: true }));
-            input.select();
-          }
+        else if (search) action = emptyState('პროდუქტები ვერ მოიძებნა', 'შეამოწმეთ მართლწერა ან სცადეთ ბრენდის, მოდელის ან პროდუქტის ტიპის მოძებნა.', 'ძიების შეცვლა', () => {
+          if (!searchInput) return;
+          searchInput.focus();
+          searchInput.select();
         });
         else action = emptyState('ამ კატეგორიაში პროდუქტები ჯერ არ არის', 'სხვა პროდუქტები სრულ კატალოგში შეგიძლიათ ნახოთ.', 'კატალოგში გადასვლა', '/category/', 'package');
         if (animateEmpty) grid.firstElementChild.classList.add('listing-result-enter');

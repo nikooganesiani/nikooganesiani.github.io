@@ -16,7 +16,7 @@ export function feed(catalog, site) {
     if (discount) tags.sale_price = price.toFixed(2) + ' GEL';
     return '<item>' + Object.entries(tags).map(([key, value]) => `<g:${key}>${xml(value)}</g:${key}>`).join('') + photos.slice(1, 11).map(image => `<g:additional_image_link>${xml(image)}</g:additional_image_link>`).join('') + '</item>';
   }).join('\n');
-  return `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:g="http://base.google.com/ns/1.0"><channel><title>ENKA Electronics</title><link>${xml(site)}</link><description>ENKA product feed</description>${items}</channel></rss>`;
+  return `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:g="http://base.google.com/ns/1.0"><channel><title>ENKA Shop</title><link>${xml(site)}</link><description>ENKA Shop product catalog</description>${items}</channel></rss>`;
 }
 export default {
   async fetch(request, env, context) {

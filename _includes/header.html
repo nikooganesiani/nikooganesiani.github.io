@@ -1,24 +1,25 @@
-{%- assign header_action = 'inline-flex items-center justify-center shrink-0 w-11 h-11 border-0 rounded-control bg-transparent text-[color:light-dark(#586273,var(--color-night-copy))] cursor-pointer hover:bg-surface hover:text-accent [&[aria-expanded=true]]:bg-[color:light-dark(#eef4ff,var(--color-night-blue))] [&[aria-expanded=true]]:text-accent motion-safe:transition-colors' -%}
-{%- assign header_desktop_action = 'min-[1440px]:w-auto min-[1440px]:gap-2 min-[1440px]:px-2 min-[1440px]:text-[length:12px] min-[1440px]:font-medium min-[1440px]:whitespace-nowrap' -%}
-{%- assign header_badge = 'hidden absolute -top-1.5 -right-2 items-center justify-center min-w-4 h-4 px-1 border-2 border-canvas rounded-full bg-brand text-white text-[length:9px] font-semibold leading-none tabular-nums pointer-events-none' -%}
-<header class="sticky top-0 z-[100] flex-none border-b border-line bg-page/80 backdrop-blur-xl backdrop-saturate-150 [@media(max-height:_500px)]:relative [@media(max-height:_500px)]:top-auto print:hidden! [.no-js_&_button[data-header-panel]]:hidden!" id="site-header">
-  <div class="header-inner store-shell grid grid-cols-[clamp(224px,_18vw,_288px)_auto_minmax(0,_1fr)_auto] items-center gap-3 min-h-18 py-3 max-[1024px]:grid-cols-[136px_minmax(0,_1fr)_auto] max-[1024px]:gap-x-4 max-[1024px]:gap-y-2 max-[640px]:grid-cols-[minmax(0,_1fr)_auto] max-[640px]:gap-x-2 max-[640px]:gap-y-1 max-[640px]:min-h-14 max-[640px]:py-1">
-    <a href="{{ '/' | relative_url }}" class="flex items-center w-full min-w-0 min-h-12 rounded-md max-[1024px]:max-w-[300px] max-[1024px]:[grid-column:1_/_3] max-[1024px]:[grid-row:1] max-[640px]:[grid-column:1] max-[640px]:min-h-11 max-[640px]:max-w-[248px]" aria-label="ENKA Electronics — მთავარი"{% if page.url == '/' %} aria-current="page"{% endif %}>
-      <img class="block h-7 w-auto dark:invert dark:hue-rotate-180" src="{{ '/img/logo-header-enka.webp' | relative_url }}" alt="ENKA Electronics" width="488" height="118">
+{%- assign header_action = 'inline-flex flex-col items-center justify-center shrink-0 gap-0.5 min-w-11 min-h-12 px-2 py-1 border-0 rounded-control bg-transparent text-[color:light-dark(#586273,var(--color-night-copy))] text-xs font-medium leading-4 whitespace-nowrap cursor-pointer hover:text-accent focus-visible:text-accent [&[aria-expanded=true]]:bg-[color:light-dark(#eef4ff,var(--color-night-blue))] [&[aria-expanded=true]]:text-accent motion-safe:transition-colors max-[640px]:hidden [.no-js_&]:hidden!' -%}
+{%- assign header_badge = 'hidden absolute -top-1.5 -end-2 items-center justify-center min-w-4 h-4 px-1 border-2 border-canvas rounded-full bg-brand text-white text-[length:9px] font-semibold leading-none tabular-nums pointer-events-none' -%}
+<header class="sticky top-0 z-[100] flex-none border-b border-line bg-[color:color-mix(in_srgb,var(--color-page)_20%,var(--color-canvas))]/97 shadow-[0_2px_6px_rgb(0_0_0_/_7%)] backdrop-blur-xl backdrop-saturate-150 [@media(max-height:_500px)]:relative [@media(max-height:_500px)]:top-auto print:hidden!" id="site-header">
+  <div class="header-inner store-shell grid grid-cols-[auto_minmax(0,_1fr)_auto] items-center gap-4 min-h-18 py-3 max-[1024px]:grid-cols-[136px_minmax(0,_1fr)_auto] max-[1024px]:gap-y-2 max-[640px]:min-h-14 max-[640px]:py-1">
+    <a href="{{ '/' | relative_url }}" class="header-logo flex items-center justify-self-start min-w-0 min-h-12 rounded-md max-[640px]:w-full max-[1024px]:[grid-column:1_/_3] max-[1024px]:[grid-row:1] max-[640px]:[grid-column:1] max-[640px]:min-h-11" aria-label="ENKA Shop — მთავარი"{% if page.url == '/' %} aria-current="page"{% endif %}>
+      <img class="block h-7 w-auto dark:hidden max-[640px]:h-auto max-[640px]:w-full" src="{{ '/img/logo-shop-light-320.webp' | relative_url }}" alt="" width="320" height="61" loading="lazy">
+      <img class="hidden h-7 w-auto dark:block max-[640px]:h-auto max-[640px]:w-full" src="{{ '/img/logo-shop-dark-320.webp' | relative_url }}" alt="" width="320" height="61" loading="lazy">
     </a>
-    <a href="{{ '/category/' | relative_url }}" class="inline-flex justify-center items-center gap-2.5 min-h-12 py-3 px-4 rounded-control bg-brand text-white text-[length:13px] font-semibold leading-normal no-underline whitespace-nowrap hover:bg-brand-dark [&[aria-expanded=true]]:bg-brand-dark motion-safe:transition-colors max-[1024px]:[grid-column:1] max-[1024px]:[grid-row:2] max-[640px]:hidden" data-header-panel="navModal">
-      {% include icons.html name='grid' size=19 %}<span>კატალოგი</span>
-    </a>
-    {% include search-form.html %}
-    <nav class="header-actions flex items-center gap-0.5 min-[1440px]:gap-2 max-[1024px]:[grid-column:3] max-[1024px]:[grid-row:1] max-[640px]:[grid-column:2]" aria-label="პირადი სივრცე">
-      <button type="button" class="{{ header_action }} {{ header_desktop_action }} max-[640px]:hidden" aria-controls="trackingModal" aria-haspopup="dialog" aria-expanded="false" data-header-panel="trackingModal" aria-label="შეკვეთის სტატუსი" title="შეკვეთის სტატუსი">{% include icons.html name='truck' size=22 %}<span class="hidden min-[1440px]:inline">შეკვეთის სტატუსი</span></button>
-      <button type="button" class="{{ header_action }} {{ header_desktop_action }} max-[640px]:hidden" aria-controls="favModal" aria-haspopup="dialog" aria-expanded="false" data-header-panel="favModal" data-count-label="რჩეულები" aria-label="რჩეულები" title="რჩეულები">
-        <span class="relative flex items-center justify-center">{% include icons.html name='heart' size=22 %}<span class="fav-badge {{ header_badge }}" aria-hidden="true">0</span></span><span class="hidden min-[1440px]:inline">რჩეულები</span>
+    <div class="flex w-full max-w-[59rem] items-center justify-self-center gap-3 max-[1024px]:contents">
+      <a href="{{ '/category/' | relative_url }}" class="inline-flex shrink-0 justify-center items-center gap-2.5 min-h-12 py-3 px-4 rounded-media bg-brand text-white text-[length:13px] font-semibold leading-normal no-underline whitespace-nowrap [&[aria-expanded=true]]:bg-brand-dark motion-safe:transition-colors max-[1024px]:[grid-column:1] max-[1024px]:[grid-row:2] max-[640px]:hidden" data-header-panel="navModal">
+        {% include icons.html name='grid' size=19 %}<span>კატალოგი</span>
+      </a>
+      {% include search-form.html %}
+    </div>
+    <nav class="header-actions flex items-center gap-0.5 min-[1440px]:gap-2 max-[1024px]:[grid-column:3] max-[1024px]:[grid-row:1]" aria-label="პირადი სივრცე">
+      <button type="button" class="{{ header_action }}" data-compare-open aria-controls="compareModal" aria-haspopup="dialog" aria-expanded="false">{% include icons.html name='compare' size=22 %}<span>შედარება</span></button>
+      <button type="button" class="{{ header_action }}" aria-controls="favModal" aria-haspopup="dialog" aria-expanded="false" data-header-panel="favModal" data-count-label="რჩეულები" aria-label="რჩეულები" title="რჩეულები">
+        <span class="relative flex items-center justify-center">{% include icons.html name='heart' size=22 %}<span class="fav-badge {{ header_badge }}" aria-hidden="true">0</span></span><span>რჩეულები</span>
       </button>
-      <button type="button" class="{{ header_action }} {{ header_desktop_action }} max-[640px]:hidden" aria-controls="ordersModal" aria-haspopup="dialog" aria-expanded="false" data-header-panel="ordersModal" data-count-label="შეკვეთები" aria-label="შეკვეთები" title="შეკვეთები">
-        <span class="relative flex items-center justify-center">{% include icons.html name='package' size=22 %}<span class="orders-badge {{ header_badge }}" aria-hidden="true">0</span></span><span class="hidden min-[1440px]:inline">შეკვეთები</span>
+      <button type="button" class="{{ header_action }}" aria-controls="ordersModal" aria-haspopup="dialog" aria-expanded="false" data-header-panel="ordersModal" data-count-label="შეკვეთები" aria-label="შეკვეთები" title="შეკვეთები">
+        <span class="relative flex items-center justify-center">{% include icons.html name='bag' size=22 %}<span class="orders-badge {{ header_badge }}" aria-hidden="true">0</span></span><span>შეკვეთები</span>
       </button>
-      <button type="button" class="{{ header_action | remove: 'inline-flex' }} hidden max-[640px]:inline-flex" aria-controls="searchModalMobile" aria-haspopup="dialog" aria-expanded="false" data-header-panel="searchModalMobile" aria-label="ძიება" title="ძიება">{% include icons.html name='search' size=22 %}</button>
       {% include language-picker.html placement='header' %}
     </nav>
   </div>

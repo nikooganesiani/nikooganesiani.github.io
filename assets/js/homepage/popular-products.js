@@ -14,7 +14,7 @@ document.addEventListener('DOMContentLoaded', () => {
     try {
       const selected = (await window.fetchCatalogSelection(ids))
         .filter(p => window.isProductAvailable(p) && String(p.id) !== productId);
-      track.innerHTML = selected.map(p => window.createProductCardHTML(p, 'pop', productId ? 'ყიდვა' : undefined)).join('');
+      track.innerHTML = selected.map(p => window.createProductCardHTML(p, 'pop')).join('');
       status.textContent = selected.length ? '' : 'ამჟამად პოპულარული პროდუქტები არ არის.';
       window.syncFavButtons?.();
     } catch {

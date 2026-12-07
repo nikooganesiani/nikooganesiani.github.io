@@ -6,7 +6,7 @@
       [.no-js_&]:hidden!">
   <aside id="listingSidebar" class="listing-sidebar
       hidden self-start min-w-0 px-4 rounded-card bg-canvas
-      min-[1024px]:[&:not([hidden])]:block" aria-label="პროდუქტების ფილტრები" hidden>
+      min-[1024px]:[&:not([hidden])]:block" aria-label="პროდუქტების ფილტრები"{% unless listing_preview_controls %} hidden{% endunless %}>
     <div class="listing-sidebar-title
       flex items-center gap-2.5 py-4 border-b border-line text-ink text-base font-[650]
       [&_svg]:text-accent">{% include icons.html name='sliders-horizontal' size=18 %}<span>ფილტრები</span></div>

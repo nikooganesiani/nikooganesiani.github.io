@@ -162,18 +162,25 @@ document.addEventListener('DOMContentLoaded', () => {
     return link;
   }
 
-  function setupSearch(inputId, prefix) {
-    const input = document.getElementById(inputId);
-    const results = document.getElementById(prefix + 'Results');
+  function setupSearch() {
+    const input = document.getElementById('searchInput');
+    const results = document.getElementById('desktopSearchResults');
     if (!input || !results) return;
-    const clear = document.getElementById(prefix + 'Clear');
-    const mobile = inputId === 'mobileSearchInput';
+    const clear = document.getElementById('desktopSearchClear');
+    const submit = document.getElementById('desktopSearchBtn');
+    const close = document.getElementById('headerSearchClose');
+    const photoModal = document.getElementById('photoSearchModal');
     const form = input.closest('form');
+    const header = form.closest('.header-inner');
+    const mobile = window.matchMedia('(width < 640px)');
+    const params = new URLSearchParams(window.location.search);
+    const query = ['result', 'q', 'search'].map(key => cleanQuery(params.get(key))).find(Boolean);
+    if (query) input.value = query;
     const status = node('span', 'sr-only');
     status.setAttribute('role', 'status');
     status.setAttribute('aria-atomic', 'true');
     const hint = node('span', 'sr-only', 'შედეგებზე გადასასვლელად გამოიყენეთ ქვედა ისარი. დასახურად — Escape.');
-    hint.id = inputId + 'KeyboardHint';
+    hint.id = input.id + 'KeyboardHint';
     form.append(status, hint);
     input.setAttribute('aria-describedby', hint.id);
     input.setAttribute('aria-controls', results.id);
@@ -183,10 +190,10 @@ document.addEventListener('DOMContentLoaded', () => {
     let composing = false;
 
     function positionResults() {
-      if (mobile || results.hidden) return;
+      if (results.hidden) return;
       const viewport = window.visualViewport;
       const bottom = viewport ? viewport.height + viewport.offsetTop : window.innerHeight;
-      results.style.maxHeight = Math.max(80, Math.min(480, bottom - results.getBoundingClientRect().top - 12)) + 'px';
+      results.style.setProperty('--search-results-space', Math.max(0, bottom - results.getBoundingClientRect().top) + 'px');
     }
 
     function show(visible) {
@@ -204,11 +211,11 @@ document.addEventListener('DOMContentLoaded', () => {
     function dismiss() {
       invalidate();
       show(false);
+      header?.classList.remove('search-expanded');
     }
 
     function display(content, footer) {
       const scroll = node('div', 'site-search-scroll flex-auto min-h-0 overflow-auto overscroll-contain scroll-py-2');
-      if (mobile) scroll.className += ' modal-body';
       scroll.append(content);
       results.replaceChildren(scroll);
       if (footer) results.append(footer);
@@ -243,7 +250,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const remove = node('button', 'site-search-remove grid size-11 cursor-pointer place-items-center rounded-control text-muted hover:bg-surface hover:text-ink focus-visible:bg-surface focus-visible:text-ink');
         remove.type = 'button';
         remove.setAttribute('aria-label', queries ? 'ძიების წაშლა ისტორიიდან' : 'პროდუქტის წაშლა ისტორიიდან');
-        label.id = inputId + kind + index;
+        label.id = input.id + kind + index;
         remove.setAttribute('aria-describedby', label.id);
         remove.append(icon('close', 16, 'click'));
         remove.addEventListener('click', () => {
@@ -282,7 +289,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function message(text, { loading = false, retry = false } = {}) {
       const box = node('div', 'grid justify-items-center gap-2.5 px-4 py-6 text-muted text-sm text-center');
       const symbol = node('span', 'grid place-items-center size-11 rounded-media bg-surface text-accent');
-      symbol.append(icon(loading ? 'loader' : 'search', 20));
+      symbol.append(loading ? icon('loader', 20, 'loop') : icon('search', 20));
       box.append(symbol, node('p', '', text));
       if (retry) {
         const button = node('button', 'min-h-11 px-3 rounded-control text-accent-strong font-semibold cursor-pointer ' + hoverUnderline, 'ხელახლა ცდა');
@@ -357,6 +364,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function reopen() {
+      if (mobile.matches) header?.classList.add('search-expanded');
       if (!results.hidden) return;
       if (lastQuery && lastQuery === cleanQuery(input.value)) show(true);
       else schedule();
@@ -364,10 +372,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
     input.addEventListener('focus', () => { loadRanker().catch(() => {}); }, { once: true });
     input.addEventListener('input', schedule);
-    input.addEventListener('compositionstart', () => { composing = true; dismiss(); });
+    input.addEventListener('compositionstart', () => { composing = true; invalidate(); show(false); });
     input.addEventListener('compositionend', () => { composing = false; schedule(); });
     input.addEventListener('focus', reopen);
     input.addEventListener('click', reopen);
+    function closeSearch() {
+      (mobile.matches ? submit : input)?.focus({ preventScroll: true });
+      dismiss();
+    }
+
     function navigationLinks() {
       const links = [...results.querySelectorAll('a')];
       return links.length ? links : [...results.querySelectorAll('button')];
@@ -375,8 +388,11 @@ document.addEventListener('DOMContentLoaded', () => {
     input.addEventListener('keydown', event => {
       if (event.isComposing || composing) return;
       if (event.key === 'Escape') {
-        if (!results.hidden) { event.preventDefault(); event.stopPropagation(); }
-        dismiss();
+        if (!results.hidden || header?.classList.contains('search-expanded')) {
+          event.preventDefault();
+          event.stopPropagation();
+          closeSearch();
+        }
       } else if (event.key === 'ArrowDown' && !results.hidden) {
         const [first] = navigationLinks();
         if (first) { event.preventDefault(); first.focus(); }
@@ -386,8 +402,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
-        input.focus({ preventScroll: true });
-        dismiss();
+        closeSearch();
         return;
       }
       if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return;
@@ -405,45 +420,39 @@ document.addEventListener('DOMContentLoaded', () => {
       schedule();
     });
     form.addEventListener('submit', event => { event.preventDefault(); if (!composing) searchPage(); });
-    if (!mobile) {
-      document.addEventListener('click', event => { if (!event.composedPath().includes(form)) dismiss(); });
-      form.addEventListener('focusout', event => {
-        if (event.relatedTarget && !form.contains(event.relatedTarget)) dismiss();
-      });
-    }
-    if (mobile) form.addEventListener('focusin', event => { if (!form.contains(event.relatedTarget)) reopen(); });
-    input.closest('.modal')?.addEventListener('modal:close', dismiss);
-    window.addEventListener('resize', () => {
-      if (!mobile && !form.getClientRects().length) dismiss();
-      else positionResults();
-    }, { passive: true });
+    close?.addEventListener('click', closeSearch);
+    form.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || composing ||
+          !header?.classList.contains('search-expanded')) return;
+      event.preventDefault();
+      event.stopPropagation();
+      closeSearch();
+    });
+    document.addEventListener('pointerdown', event => {
+      const path = event.composedPath();
+      if (path.includes(form) || path.includes(photoModal)) return;
+      if (mobile.matches && header?.classList.contains('search-expanded') && form.contains(document.activeElement)) {
+        document.activeElement.blur();
+      }
+      dismiss();
+    });
+    form.addEventListener('focusout', event => {
+      const next = event.relatedTarget;
+      if (next && !form.contains(next) && !photoModal?.contains(next)) dismiss();
+    });
+    mobile.addEventListener('change', () => {
+      if (mobile.matches && form.contains(document.activeElement)) reopen();
+      else {
+        if (document.activeElement === close) input.focus({ preventScroll: true });
+        header?.classList.remove('search-expanded');
+        positionResults();
+      }
+    });
+    window.addEventListener('resize', positionResults, { passive: true });
     window.visualViewport?.addEventListener('resize', positionResults, { passive: true });
     window.visualViewport?.addEventListener('scroll', positionResults, { passive: true });
     clear?.classList.toggle('show', !!input.value);
-    return { input, clear, setValue(value) {
-      input.value = value;
-      lastQuery = '';
-      results.replaceChildren();
-      dismiss();
-      clear?.classList.toggle('show', !!value);
-    } };
   }
 
-  const params = new URLSearchParams(window.location.search);
-  const query = ['result', 'q', 'search'].map(key => cleanQuery(params.get(key))).find(Boolean);
-  if (query) {
-    for (const id of ['searchInput', 'mobileSearchInput']) {
-      const input = document.getElementById(id);
-      if (input) input.value = query;
-    }
-  }
-  const desktop = setupSearch('searchInput', 'desktopSearch');
-  const mobile = setupSearch('mobileSearchInput', 'mobileSearch');
-  if (desktop && mobile) {
-    for (const [source, target] of [[desktop, mobile], [mobile, desktop]]) {
-      const sync = () => target.setValue(source.input.value);
-      source.input.addEventListener('input', sync);
-      source.clear?.addEventListener('click', sync);
-    }
-  }
+  setupSearch();
 });

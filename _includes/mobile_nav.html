@@ -4,13 +4,13 @@
 {%- elsif page.url == '/category/' or page.layout == 'product' -%}
   {%- assign mobile_nav_current = 'catalog' -%}
 {%- endif -%}
-{%- assign mobile_nav_item = 'group flex min-h-16 min-w-0 flex-col items-center justify-center gap-0.5 rounded-control px-0.5 py-1 text-[color:light-dark(var(--color-slate-500),var(--color-night-muted))] no-underline touch-manipulation cursor-pointer hover:text-[color:light-dark(var(--color-blue-600),var(--color-accent))] data-[active=true]:text-[color:light-dark(var(--color-blue-600),var(--color-accent))] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-600' -%}
-{%- assign mobile_nav_icon = 'relative flex h-8 w-11 shrink-0 items-center justify-center rounded-control group-hover:bg-[color:light-dark(var(--color-slate-100),var(--color-night-surface))] group-data-[active=true]:bg-[color:light-dark(var(--color-blue-50),var(--color-night-blue))] motion-safe:transition motion-safe:group-active:scale-90 forced-colors:group-data-[active=true]:outline' -%}
-{%- assign mobile_nav_label = 'max-w-full text-center text-[clamp(10px,2.7vw,11px)] leading-4 font-semibold break-words' -%}
+{%- assign mobile_nav_item = 'group flex min-h-16 min-w-0 flex-col items-center justify-center gap-0.5 rounded-control px-0.5 py-1 text-[color:light-dark(var(--color-slate-500),var(--color-night-muted))] no-underline touch-manipulation cursor-pointer hover:text-accent data-[active=true]:text-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-600' -%}
+{%- assign mobile_nav_icon = 'relative flex h-8 w-11 shrink-0 items-center justify-center motion-safe:transition-transform motion-safe:group-active:scale-90' -%}
+{%- assign mobile_nav_label = 'max-w-full text-center text-[clamp(10px,2.7vw,11px)] leading-4 font-semibold break-words forced-colors:group-data-[active=true]:underline' -%}
 {%- assign mobile_nav_badge = 'pointer-events-none absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] items-center justify-center rounded-full border-2 border-canvas bg-brand px-1 text-[9px] leading-none font-bold tabular-nums text-white' -%}
 
 <nav id="enka-mobile-nav" aria-label="მთავარი ნავიგაცია"
-     class="fixed inset-x-0 bottom-0 z-[100] border-t border-[color:light-dark(var(--color-slate-200),var(--color-night-line))] bg-canvas/95 pb-[env(safe-area-inset-bottom,0px)] pl-[max(4px,env(safe-area-inset-left,0px))] pr-[max(4px,env(safe-area-inset-right,0px))] shadow-[0_-4px_20px_rgb(15_23_42/0.04)] backdrop-blur-xl sm:hidden print:hidden print:hidden!">
+     class="fixed inset-x-0 bottom-0 z-[100] border-t border-line bg-[color:color-mix(in_srgb,var(--color-page)_20%,var(--color-canvas))]/97 pb-[env(safe-area-inset-bottom,0px)] pl-[max(4px,env(safe-area-inset-left,0px))] pr-[max(4px,env(safe-area-inset-right,0px))] shadow-[0_-2px_6px_rgb(0_0_0_/_7%)] backdrop-blur-xl backdrop-saturate-150 sm:hidden print:hidden!">
   <ul class="mx-auto grid max-w-lg grid-cols-5 list-none p-0 [&>li]:grid [&>li]:min-w-0">
     <li>
       <a href="{{ '/' | relative_url }}" class="{{ mobile_nav_item }}" data-active="{% if mobile_nav_current == 'home' %}true{% else %}false{% endif %}"{% if mobile_nav_current == 'home' %} aria-current="page"{% endif %}>
@@ -29,11 +29,11 @@
       </button>
     </li>
     <li>
-      <button type="button" class="{{ mobile_nav_item }}" data-active="false" aria-label="შეკვეთის სტატუსი" aria-controls="trackingModal" aria-haspopup="dialog" aria-expanded="false">
+      <button type="button" class="{{ mobile_nav_item }}" data-active="false" data-compare-open aria-controls="compareModal" aria-haspopup="dialog" aria-expanded="false">
         <span class="{{ mobile_nav_icon }}">
-          {% include icons.html name='truck' size=24 %}
+          {% include icons.html name='compare' size=24 %}
         </span>
-        <span class="{{ mobile_nav_label }}">სტატუსი</span>
+        <span class="{{ mobile_nav_label }}">შედარება</span>
       </button>
     </li>
     <li>
@@ -48,7 +48,7 @@
     <li>
       <button type="button" class="{{ mobile_nav_item }}" data-active="false" data-count-label="შეკვეთები" aria-controls="ordersModal" aria-haspopup="dialog" aria-expanded="false">
         <span class="{{ mobile_nav_icon }}">
-          {% include icons.html name='package' size=24 class='h-6 w-6' %}
+          {% include icons.html name='bag' size=24 class='h-6 w-6' %}
           <span class="orders-badge {{ mobile_nav_badge }} hidden" aria-hidden="true">0</span>
         </span>
         <span class="{{ mobile_nav_label }}">შეკვეთები</span>
