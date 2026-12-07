@@ -2,7 +2,6 @@ import { fileURLToPath } from 'node:url';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { setTimeout as delay } from 'node:timers/promises';
 import { S3Client } from '@aws-sdk/client-s3';
-import { buildStorefrontInWorker } from '../server/build-storefront-worker.mjs';
 import { r2PublisherBucket } from '../server/r2-publisher-bucket.mjs';
 import { publishStorefrontTemplates, runStorefrontPublication } from '../server/run-storefront-publication.mjs';
 import { studioBridgeCall } from '../server/studio-bridge.mjs';
@@ -48,6 +47,7 @@ async function publish() {
     if (pointer) console.log((await readReleaseManifest(bucket, pointer.id)).templateVersion);
     return;
   }
+  const { buildStorefrontInWorker } = await import('../server/build-storefront-worker.mjs');
   const repository = new StudioRepository(studioBridgeCall({
     endpoint: env.STUDIO_BRIDGE_URL, secret: env.STUDIO_BRIDGE_SECRET
   }));
