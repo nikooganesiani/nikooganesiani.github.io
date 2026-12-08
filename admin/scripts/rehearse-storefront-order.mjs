@@ -162,7 +162,8 @@ try {
         throw new Error('Simulated response lost after the ERP transaction');
       }
       return response;
-    }, AbortSignal, TextEncoder, crypto, setTimeout, clearTimeout
+    }, AbortSignal, TextEncoder, URLSearchParams, crypto, setTimeout, clearTimeout,
+    location: { search: '' }
   });
 
   const form = elements.get('inlineOrderForm');
