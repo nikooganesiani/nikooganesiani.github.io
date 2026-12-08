@@ -32,10 +32,12 @@ export function cleanMeasurement(input, request) {
     if (typeof client_id === 'string' && /^[A-Za-z0-9_.-]{1,128}$/.test(client_id)) context.google.client_id = client_id;
     if (typeof session_id === 'string' && /^\d{1,20}$/.test(session_id)) context.google.session_id = session_id;
   }
+  // The ERP receives checkout URL tags independently of analytics consent.
   context.utm = {};
-  for (const key of consent.analytics_storage === 'granted' ? ['utm_source', 'utm_medium', 'utm_campaign', 'utm_id', 'utm_content', 'utm_term'] : []) {
-    const value = input?.utm?.[key];
-    if (typeof value === 'string' && value.length > 0 && value.length <= 180 && !/@|\+?995[\s-]*5\d{8}/.test(value)) context.utm[key] = value;
+  for (const key of ['utm_source', 'utm_medium', 'utm_campaign', 'utm_id', 'utm_content', 'utm_term']) {
+    const raw = input?.utm?.[key];
+    const value = typeof raw === 'string' ? raw.trim() : '';
+    if (value && value.length <= 180 && !/\u0000|@|\+?995[\s-]*5\d{8}/.test(value)) context.utm[key] = value;
   }
   return context;
 }

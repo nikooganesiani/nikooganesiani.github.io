@@ -20,11 +20,11 @@ function browser(saved, search = '') {
 }
 test('Stored attribution is bounded, whitelisted and expires after 30 days', async () => {
   const b = browser({ private: 'secret', google: { at: Date.now(), gclid: 'valid', unexpected: 'secret' },
-    meta: { at: Date.now() - 31 * 86400000, fbclid: 'expired' }, campaign: { at: Date.now(), utm_source: 'mail@example.com' } });
+    meta: { at: Date.now() - 31 * 86400000, fbclid: 'expired' }, campaign: { at: Date.now(), utm_source: 'old-campaign' } }, '?utm_source=current-campaign');
   const promise = b.window.enkaMeasurement.snapshot(); b.complete();
   const value = await promise;
   assert.equal(value.clicks.gclid, 'valid');
-  assert.ok(!JSON.stringify([...b.store.values()]).match(/secret|expired|example/));
+  assert.ok(!JSON.stringify([...b.store.values()]).match(/secret|expired|old-campaign|current-campaign/));
   assert.equal(value.meta.fbc, undefined);
 });
 test('Revocation during gtag callbacks strips every identifier and clears storage', async () => {

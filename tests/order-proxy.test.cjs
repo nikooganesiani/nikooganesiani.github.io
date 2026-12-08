@@ -22,11 +22,11 @@ test('Proxy signs canonical context and preserves order/challenge without trusti
   assert.equal(sent.headers['Idempotency-Key'], key.toLowerCase());
   assert.equal(attr.__enka_signature, createHmac('sha256', 'secret').update('intake.' + attr.__enka_timestamp + '.' + key.toLowerCase() + '.' + attr.__enka_measurement).digest('hex'));
 });
-test('Denied consent strips Google/Meta identifiers and UTM regardless of browser body', async () => {
+test('Denied consent keeps validated UTM and strips Google/Meta identifiers', async () => {
   const { cleanMeasurement } = await load();
-  const value = cleanMeasurement({ clicks: { gclid: 'private' }, google: { client_id: 'private' }, meta: { fbp: 'fb.1.1.1' }, utm: { utm_source: 'ads' } }, request({}));
+  const value = cleanMeasurement({ clicks: { gclid: 'private' }, google: { client_id: 'private' }, meta: { fbp: 'fb.1.1.1' }, utm: { utm_source: ' ads ', utm_medium: '  ', utm_campaign: 'x'.repeat(181), utm_id: 123, utm_content: 'mail@example.com', utm_term: 'invalid\u0000value', gclid: 'rejected' } }, request({}));
   assert.equal(value.clicks, undefined); assert.equal(value.google, undefined); assert.equal(value.meta, undefined);
-  assert.deepEqual(value.utm, {});
+  assert.deepEqual(value.utm, { utm_source: 'ads' });
 });
 test('Proxy preserves the verified checkout origin across the domain change', async () => {
   const { proxyOrder } = await load();
