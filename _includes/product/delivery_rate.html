@@ -1,0 +1,8 @@
+{%- assign rate = include.rate | default: 0 -%}
+{%- if rate == 0 -%}
+  უფასო
+{%- elsif rate.first != nil -%}
+  {{- rate.first -}}–{{- rate.last }} ₾
+{%- else -%}
+  {{- rate }} ₾
+{%- endif -%}

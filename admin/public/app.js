@@ -1,6 +1,12 @@
+import { previewFlags } from './preview.js';
+import { skuKey, randomSku, skuErrors } from './sku.js';
+import { connectSearch, categoryChoices, matchesProduct } from './catalog-search.js';
+import { showProduct } from './preview.js';
+import { productTranslationPlan, applyProductSuggestions, requestSuggestions } from './auto-translate.js';
 import { t, ui } from './studio-i18n.js';
-import { LOCALES, TEXT_FIELDS, FIELD_LABELS, STOCK_LABELS, clone, detachProductReferences, priceOf, stockOf, safeMedia, validateDocument, importDocument, registerAttributes, translationFor, savedTranslation, entryState, updateEntry, attributeId, coverage, approveProduct, localizedProduct } from './model.js';
+import { LOCALES, EDITABLE_TEXT_FIELDS, FIELD_LABELS, STOCK_LABELS, clone, detachProductReferences, priceOf, stockOf, safeMedia, validateDocument, importDocument, registerAttributes, translationFor, savedTranslation, entryState, updateEntry, attributeId, coverage, approveProduct, localizedProduct } from './model.js';
 import { ensureStore, createStoreEditor } from './store-editor.js';
+import { createDeliveryEditor } from './delivery-editor.js';
 import { createBlogEditor } from './blog-editor.js';
 import { initStudioLanguage, getLocale } from './studio-i18n.js';
 import { priceAndAvailabilityChanges } from './product-pricing.js';
@@ -15,6 +21,16 @@ const $ = selector => document.querySelector(selector);
 const $$ = selector => [...document.querySelectorAll(selector)];
 const e = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const paths = {
+  monitor: '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4m-4 0h8"/>',
+  smartphone: '<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/>',
+  list: '<path d="M8 5h13M8 12h13M8 19h13M3 5h.01M3 12h.01M3 19h.01" stroke-width="2"/>',
+  moon: '<path d="M20.9 13.35A9 9 0 0 1 10.65 3.1a9 9 0 1 0 10.25 10.25Z"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>',
+  home: '<path d="m3 10 9-7 9 7v10H3ZM9 20v-7h6v7"/>',
+  type: '<path d="M4 7V4h16v3M12 4v16m-4 0h8"/>',
+  phone: '<path d="M5 3h4l2 5-3 2a14 14 0 0 0 6 6l2-3 5 2v4a2 2 0 0 1-2 2A18 18 0 0 1 3 5a2 2 0 0 1 2-2Z"/>',
+  truck: '<path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',
+  shop: '<path d="M4 11v10h16V11M2 8l3-5h14l3 5a3.33 3.33 0 0 1-6.67 0 3.33 3.33 0 0 1-6.66 0A3.33 3.33 0 0 1 2 8ZM9 21v-6h6v6"/>',
   grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
   languages: '<path d="M3 5h12M9 3v2m4 0c-1 6-4 9-9 12m1-9c2 4 5 7 9 9m1 4 4-11 4 11m-6.5-4h5"/>',
   sliders: '<path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10M7 3v6m10 0v6M7 15v6"/>',
@@ -41,7 +57,7 @@ function hydrateIcons() { for (const element of $$('[data-icon]')) { element.inn
 const STATE_NAMES = { missing: 'Нет перевода', stale: 'Оригинал изменён', review: 'Нужна проверка', approved: 'Проверено' };
 const money = value => Number.isFinite(priceOf(value)) ? new Intl.NumberFormat(getLocale(), { maximumFractionDigits: 2 }).format(priceOf(value)) + ' ₾' : '—';
 const date = value => value ? new Intl.DateTimeFormat(getLocale(), { dateStyle: 'medium', timeStyle: 'short', timeZone:'Asia/Tbilisi' }).format(new Date(value)) : t('Ещё не опубликован');
-const state = { server: null, document: null, session: null, taxonomy: [], dirty: false, busy: false, page: 1, pageSize: 8, view: 'catalog', filter: 'all', query: '', category: '', sort: 'default', product: null, editorTab: 'base', previewLocale: 'ka', originalIds: new Set() };
+const state = { server: null, document: null, session: null, taxonomy: [], dirty: false, busy: false, page: 1, pageSize: 8, view: 'catalog', filter: 'all', query: '', category: '', sort: 'default', product: null, editorTab: 'base', previewLocale: 'ka', previewDevice: matchMedia('(max-width: 760px)').matches ? 'mobile' : 'desktop', previewKind: 'page', originalIds: new Set() };
 const pagedViews = new Set(['catalog', 'translations', 'history', 'attributes', 'site-texts', 'settings', 'banners', 'blog']);
 const studioMedia = {
   upload: uploadImage,
@@ -50,8 +66,9 @@ const studioMedia = {
   prepare: (source, profile) => busy(t('Подготавливаем миниатюры…'), () => prepareImageVariants(source, profile))
 };
 const storeEditor = createStoreEditor({ state, escape:e, markDirty, toast, confirmMessage, renderApp:render, studioMedia, icon });
+const deliveryEditor = createDeliveryEditor({ state, escape:e, markDirty, toast, confirmMessage });
 const blogEditor = createBlogEditor({
-  state, markDirty, toast, confirmMessage, studioMedia, icon,
+  state, markDirty, toast, confirmMessage, studioMedia, icon, translateTexts,
   loadPlacementCatalog: () => busy(t('Загружаем каталог…'), useCompleteCatalog)
 });
 let toastTimer;
@@ -283,7 +300,7 @@ async function reloadCatalog() {
 }
 function categoryLabel(id) { return state.document?.store?.categories.find(category => category.id === id)?.title[getLocale()] || state.taxonomy.find(category => category.id === id)?.name || id; }
 function rowCoverage(product, locale) { return coverage(state.document, product, locale); }
-function localeBadges(product) { return LOCALES.map(locale => { const progress = rowCoverage(product, locale); return ui`<span class="locale-badge ${progress.state}" title="${locale.toUpperCase()}: ${progress.approved} из ${progress.total} полей проверено">${locale.toUpperCase()}</span>`; }).join(''); }
+function localeBadges(product) { return LOCALES.map(locale => { const progress = rowCoverage(product, locale); return ui`<button type="button" data-open-product="${e(product.id)}" data-open-tab="${locale}" class="locale-badge ${progress.state}" title="${locale.toUpperCase()}: ${progress.approved} из ${progress.total} полей проверено">${locale.toUpperCase()}</button>`; }).join(''); }
 function imageMarkup(product, sizes = '46px') {
   const image = product.images.find(value => safeMedia(value) && !/youtu\.?be/.test(value));
   if (!image) return `<span class="product-image-placeholder">${icon('image')}</span>`;
@@ -292,8 +309,7 @@ function imageMarkup(product, sizes = '46px') {
 }
 function filteredProducts() {
   let products = state.document.catalog.products.filter(product => {
-    const text = [product.name, product.id, product.sku, product.brand, ...LOCALES.map(locale => savedTranslation(state.document, product.id, locale)?.fields.name?.text || '')].join(' ').toLocaleLowerCase();
-    return state.query.toLocaleLowerCase().split(/\s+/).every(term => text.includes(term)) && (!state.category || product.categories.includes(state.category)) && (state.filter !== 'in_stock' || stockOf(product) === 'in_stock') && (state.filter !== 'translation' || LOCALES.some(locale => rowCoverage(product, locale).state !== 'approved'));
+    return matchesProduct(state.document, product, state.query) && (!state.category || product.categories.includes(state.category)) && (state.filter !== 'in_stock' || stockOf(product) === 'in_stock') && (state.filter !== 'translation' || LOCALES.some(locale => rowCoverage(product, locale).state !== 'approved'));
   });
   if (state.sort === 'name') products = [...products].sort((a, b) => a.name.localeCompare(b.name, 'ka'));
   if (state.sort.startsWith('price-')) products = [...products].sort((a, b) => (priceOf(a.price) - priceOf(b.price)) * (state.sort === 'price-asc' ? 1 : -1));
@@ -320,11 +336,12 @@ function renderCatalog() {
     const name = product.name || t('Новый товар');
     const stock = stockOf(product);
     return ui`<tr role="row">
-      <td class="product-row-name" role="cell"><button type="button" class="product-cell" data-open-product="${e(product.id)}" aria-label="Редактировать ${e(name)}">${imageMarkup(product)}<span><span class="product-name" lang="ka">${e(name)}</span><span class="product-code">${e(product.brand || 'ENKA')} · SKU ${e(product.sku || product.id)}</span></span></button></td>
+      <td class="product-row-name" role="cell"><button type="button" class="product-cell" data-open-product="${e(product.id)}" aria-label="Редактировать ${e(name)}">${imageMarkup(product,$('#products-panel').classList.contains('as-grid') ? '210px' : '46px')}<span><span class="product-name" lang="ka">${e(name)}</span><span class="product-code">${e(product.brand || 'ENKA')} · SKU ${e(product.sku || product.id)}</span></span></button></td>
       <td class="product-row-category" role="cell"><span class="category-pill">${e(product.categories[0] ? categoryLabel(product.categories[0]) : t('Без категории'))}</span></td>
       <td class="product-row-price" role="cell"><span class="price-current">${e(money(product.price))}</span>${product.oldPrice ? `<span class="price-old">${e(money(product.oldPrice))}</span>` : ''}</td>
       <td class="product-row-stock" role="cell"><span class="stock-pill ${e(stock)}"><i></i>${e(t(STOCK_LABELS[stock]) || t('Уточняется'))}</span></td>
       <td class="product-row-locales" role="cell"><span class="locale-badges">${localeBadges(product)}</span></td>
+      <td class="product-quick" role="cell"><button type="button" class="icon-button" data-open-product="${e(product.id)}" data-open-tab="preview" aria-label="Предпросмотр · ${e(name)}" title="Предпросмотр">${icon('eye')}</button></td>
     </tr>`;
   }).join('');
   $('#catalog-empty').hidden = rows.length > 0;
@@ -336,8 +353,8 @@ function renderCatalog() {
   $('#table-summary').textContent = filtered ? ui`Показано ${start + 1}–${Math.min(start + state.pageSize, filtered)} из ${filtered} товаров` : t('0 товаров');
   $('#page-number').textContent = `${state.page} / ${pages}`; $('#previous-page').disabled = state.page <= 1; $('#next-page').disabled = state.page >= pages;
   const categories = [...new Set([...state.taxonomy.map(category => category.id), ...products.flatMap(product => product.categories)])];
-  $('#category-filter').innerHTML = t('<option value="">Все категории</option>') + categories.map(id => `<option value="${e(id)}"${state.category === id ? ' selected' : ''}>${e(categoryLabel(id))}</option>`).join('');
-  for (const tab of $$('.panel-tab')) {
+  renderCategoryFilter(categories, categoryLabel);
+  for (const tab of $$('#catalog-view .panel-tab')) {
     const active = tab.dataset.tab === state.filter;
     tab.classList.toggle('active', active);
     tab.setAttribute('aria-pressed', String(active));
@@ -350,7 +367,7 @@ function renderCatalog() {
 function renderAttributes() {
   const query = $('#attribute-search').value.trim().toLocaleLowerCase();
   const attributes = Object.entries(state.document.attributes).filter(([, attribute]) => [attribute.source, ...Object.values(attribute.labels).map(entry => entry.text)].join(' ').toLocaleLowerCase().includes(query));
-  $('#attribute-rows').innerHTML = attributes.map(([id, attribute]) => `<div class="attribute-row"><div class="attribute-source" lang="ka">${e(attribute.source)}<small>${e(id)}</small></div>${LOCALES.map(locale => { const entry = attribute.labels[locale]; const status = entryState(entry, attribute.source); return ui`<div class="field"><label class="field-label" for="attr-${e(id)}-${locale}">${locale === 'ru' ? t('Русский') : 'English'} · <span class="translation-state ${status}">${t(STATE_NAMES[status])}</span></label><input id="attr-${e(id)}-${locale}" data-attribute="${e(id)}" data-locale="${locale}" lang="${locale}" value="${e(entry?.text || '')}" placeholder="Введите перевод"><button type="button" data-approve-attribute="${e(id)}" data-locale="${locale}">Отметить как проверенное</button></div>`; }).join('')}</div>`).join('') || t('<div class="empty-state"><p>Характеристики не найдены.</p></div>');
+  $('#attribute-rows').innerHTML = attributes.map(([id, attribute]) => `<div class="attribute-row"><div class="attribute-source" lang="ka">${e(attribute.source)}<small>${e(id)}</small></div>${LOCALES.map(locale => { const entry = attribute.labels[locale]; const status = entryState(entry, attribute.source); return ui`<div class="field"><label class="field-label" for="attr-${e(id)}-${locale}">${locale === 'ru' ? t('Русский') : 'English'} · <span class="translation-state ${status}">${t(STATE_NAMES[status])}</span></label><input id="attr-${e(id)}-${locale}" data-attribute="${e(id)}" data-locale="${locale}" lang="${locale}" value="${e(entry?.text || '')}" placeholder="Введите перевод"><div class="attribute-actions"><button type="button" data-auto-field>Автоперевод</button><button type="button" data-approve-attribute="${e(id)}" data-locale="${locale}">Отметить как проверенное</button></div></div>`; }).join('')}</div>`).join('') || t('<div class="empty-state"><p>Характеристики не найдены.</p></div>');
 }
 async function renderHistory() {
   try {
@@ -374,10 +391,12 @@ function render() {
     item.classList.toggle('active', active);
     if (active) item.setAttribute('aria-current', 'page'); else item.removeAttribute('aria-current');
   }
-  $('#breadcrumb-current').textContent = { catalog: t('Каталог'), translations: t('Переводы товаров'), attributes: t('Характеристики'), history: t('История изменений'), blog: t('Блог'), ...storeEditor.names }[state.view] || t('Каталог');
+  $('#breadcrumb-current').textContent = { catalog: t('Каталог'), translations: t('Переводы товаров'), attributes: t('Характеристики'), history: t('История изменений'), blog: t('Блог'), delivery: t('Цена доставки'), ...storeEditor.names }[state.view] || t('Каталог');
   $('#breadcrumb-current').textContent=t($('#breadcrumb-current').textContent);
   document.title = `${$('#breadcrumb-current').textContent} — ENKA Studio`;
+  $('#store-view').dataset.section = state.view;
   storeEditor.render();
+  deliveryEditor.render();
   blogEditor.render();
   renderCatalog(); if (state.view === 'attributes') renderAttributes(); if (state.view === 'history') renderHistory(); updateSavebar();
 }
@@ -395,7 +414,7 @@ function renderSession() {
 function viewFromHash() {
   const hash = location.hash.slice(1);
   const view = hash.startsWith('blog/') ? 'blog' : hash;
-  return ['catalog', 'translations', 'attributes', 'history', 'blog', ...Object.keys(storeEditor.names)].includes(view) ? view : 'catalog';
+  return ['catalog', 'translations', 'attributes', 'history', 'blog', 'delivery', ...Object.keys(storeEditor.names)].includes(view) ? view : 'catalog';
 }
 async function switchView() {
   if (location.hash === '#workspace' || !state.document) return;
@@ -407,6 +426,7 @@ async function switchView() {
     if (viewFromHash() !== view) return;
   }
   state.view = view;
+  window.scrollTo(0, 0);
   if (state.view === 'translations') state.filter = 'translation'; else if (state.view === 'catalog') state.filter = 'all';
   state.page = 1; setMobileMenu(false);
   if (state.session.pagedCatalog && !state.catalogPage && !state.dirty && pagedViews.has(view)) {
@@ -419,6 +439,9 @@ async function switchView() {
 }
 const mobileLayout = window.matchMedia('(max-width: 820px)');
 function setMobileMenu(open) {
+  const tools = $('.topbar-right');
+  if (mobileLayout.matches) $('.topbar').append(tools);
+  else $('.savebar-actions').before(tools);
   open = mobileLayout.matches && open;
   $('#sidebar').classList.toggle('open', open);
   $('#nav-backdrop').hidden = !open;
@@ -436,13 +459,23 @@ function field(label, fieldName, value, { wide = false, textarea = false, readOn
   return `<label class="field${wide ? ' wide' : ''}"><span class="field-label">${e(label)}</span>${textarea ? `<textarea ${attributes} rows="4">${e(value)}</textarea>` : `<input ${attributes} type="text" value="${e(value)}"${readOnly ? ' readonly' : ''}${inputOptions}>`}${hint ? `<span class="field-hint" id="${id}-hint">${e(hint)}</span>` : ''}</label>`;
 }
 function productChoices(product, key, label, options, emptyText) {
-  const selected = product[key];
-  return `<fieldset class="product-choices" id="product-${key}">
-    <legend class="field-label">${e(t(label))}</legend>
-    ${options.length ? `<div class="choice-options">${options.map(({ id, name }) =>
-      `<label><input type="checkbox" data-product-choice="${key}" value="${e(id)}"${selected.includes(id) ? ' checked' : ''}><span>${e(name)}</span></label>`
-    ).join('')}</div>` : `<p class="choice-empty">${e(t(emptyText))}</p>`}
-  </fieldset>`;
+  const taxonomy = state.document.store.categories;
+  const list = key === 'categories' ? taxonomy : taxonomy.flatMap(category => category.subs);
+  const terms = new Map(list.map(item => [item.id,Object.values(item.title).join(' ')]));
+  return categoryChoices({
+    key, selected:product[key], label:t(label), empty:t(emptyText),
+    options:options.map(item => ({ ...item, terms:terms.get(item.id) }))
+  }, e, icon);
+}
+function translationFlags(product) {
+  return '<div class="translation-flags">' + LOCALES.map(locale => {
+    const label = t(locale === 'ru' ? 'Русский перевод' : 'Английский перевод');
+    const progress = coverage(state.document, product, locale);
+    const status = t(STATE_NAMES[progress.total ? progress.state : 'missing']);
+    return `<button type="button" data-editor-tab="${locale}" title="${e(label)} · ${e(status)}" aria-label="${e(label)} · ${e(status)}" aria-pressed="${locale === state.editorTab}">
+      <img src="/assets/${locale === 'ru' ? 'ru' : 'gb'}.svg" width="21" height="15" alt="">
+    </button>`;
+  }).join('') + '</div>';
 }
 function productSubcategories(product) {
   const options = new Map();
@@ -452,17 +485,59 @@ function productSubcategories(product) {
   for (const id of product.subcategories) if (!options.has(id)) options.set(id, { id, name: id });
   return productChoices(product, 'subcategories', 'Подкатегории', [...options.values()], product.categories.length ? 'В выбранных категориях нет подкатегорий.' : 'Сначала выберите категорию.');
 }
+let skuSnapshot;
+async function catalogSkus() {
+  const revision = state.server.revision;
+  if (state.catalogPage && skuSnapshot?.revision !== revision) {
+    const index = await api('/api/studio/skus?revision=' + revision);
+    if (index.revision !== revision || revision !== state.server.revision) throw new Error(t('Черновик изменился. Загрузите сохранённую версию.'));
+    skuSnapshot = index;
+  }
+  return knownSkus();
+}
+function knownSkus() {
+  const products = state.document.catalog.products;
+  if (!state.catalogPage || skuSnapshot?.revision !== state.server.revision) return products;
+  return [...products, ...skuSnapshot.products.filter(item => !Object.hasOwn(state.server.productRevisions, item.id))];
+}
+function checkSku() {
+  const field = $('#product-sku');
+  if (!field) return true;
+  const key = skuKey(state.product);
+  const duplicate = knownSkus().find(item => item !== state.product && skuKey(item) === key);
+  const hint = $('#sku-error');
+  hint.textContent = duplicate ? t('Артикул уже используется.') + ' ' + duplicate.id : '';
+  hint.hidden = !duplicate;
+  field.setAttribute('aria-invalid',String(Boolean(duplicate)));
+  return !duplicate;
+}
+async function generateSku(button) {
+  const product = state.product;
+  const previous = product.sku;
+  button.disabled = true;
+  try {
+    const products = await catalogSkus();
+    if (state.product !== product || product.sku !== previous || !button.isConnected) return;
+    const field = $('#product-sku');
+    field.value = randomSku(products);
+    field.dispatchEvent(new Event('input',{ bubbles:true }));
+    field.focus();
+    field.select();
+  } catch (error) { toast(t(error.message),true); }
+  finally { button.disabled = false; }
+}
 function baseEditor(product) {
   const existing = state.originalIds.has(product.id);
-  const saved = state.server.document.catalog.products.find(item => item.id === product.id);
-  const legacyFields = ['longDescription', 'warranty'].filter(key => existing && (product[key] || saved?.[key]));
   const categories = [...new Set([...state.taxonomy.map(category => category.id), ...product.categories])].map(id => ({ id, name: categoryLabel(id) }));
   return ui`
     <section class="form-section">
-      <div class="form-section-heading"><h3>О товаре</h3><span lang="ka">ქართული</span></div>
+      <div class="form-section-heading"><h3>О товаре</h3>${translationFlags(product)}</div>
       <div class="form-grid form-grid-identity">
         ${field(t('Название'), 'name', product.name, { wide: true, lang: 'ka' })}
-        ${field(t('Артикул (SKU)'), 'sku', product.sku)}
+        <div class="field sku-field"><label class="field-label" for="product-sku">Артикул (SKU)</label>
+          <div class="sku-input"><input id="product-sku" type="text" data-product-field="sku" value="${e(product.sku)}" aria-describedby="sku-error" maxlength="300" autocomplete="off">
+            <button type="button" id="generate-sku" class="icon-button" title="Сгенерировать SKU (120000–180000)" aria-label="Сгенерировать SKU (120000–180000)">${icon('refresh')}</button>
+          </div><span class="sku-error" id="sku-error" role="status" hidden></span></div>
         ${field(t('Бренд'), 'brand', product.brand)}
         ${field(t('ID / адрес товара'), 'id', product.id, { readOnly: existing, hint: t(existing ? 'ID сохранённого товара фиксирован.' : 'Латиница, цифры и дефис.') })}
         ${field(t('Описание'), 'description', product.description, { wide: true, textarea: true, lang: 'ka' })}
@@ -480,7 +555,6 @@ function baseEditor(product) {
       <div class="form-section-heading"><h3>Размещение в каталоге</h3></div>
       <div class="form-grid">${productChoices(product, 'categories', 'Категории', categories, 'Категории не найдены.')}${productSubcategories(product)}</div>
     </section>
-    ${legacyFields.length ? ui`<section class="form-section"><div class="form-section-heading"><h3>Дополнительные сведения</h3></div><div class="form-grid">${legacyFields.map(key => field(t(FIELD_LABELS[key]), key, product[key], { wide: true, textarea: key === 'longDescription', lang: 'ka' })).join('')}</div></section>` : ''}
     <button class="text-danger" id="delete-product"${product === unstartedProduct ? ' hidden' : ''}>${t(existing ? 'Удалить товар' : 'Убрать из черновика')}</button>`;
 }
 function mediaEditor(product) {
@@ -489,15 +563,80 @@ function mediaEditor(product) {
 function specsEditor(product) {
   return ui`<div class="form-section-heading"><h3>Характеристики · грузинский оригинал</h3><span>Числа и артикулы переводить не нужно</span></div><div id="spec-rows">${Object.entries(product.specs).map(([key, value], index) => ui`<div class="spec-row"><input class="plain-input" data-spec-index="${index}" data-spec-part="key" value="${e(key)}" aria-label="Название характеристики ${index + 1}"><input class="plain-input" data-spec-index="${index}" data-spec-part="value" value="${e(value)}" aria-label="Значение характеристики ${index + 1}"><button class="icon-button" data-remove-spec="${index}" aria-label="Удалить характеристику ${index + 1}">${icon('trash')}</button></div>`).join('')}</div><button class="button secondary" id="add-spec">${icon('plus')}Добавить характеристику</button><p class="preview-note">Переводы названий хранятся в общем словаре. Изменение оригинала не перезаписывает готовые переводы.</p>`;
 }
+async function translateTexts(locale, sources) {
+  if (!sources.length || !sources.some(text => text?.trim())) {
+    toast(t('Нет текста для перевода.'));
+    return;
+  }
+  try {
+    return await busy(t('Переводим с грузинского…'), async () => {
+      try { return await requestSuggestions(api, locale, sources); }
+      catch (error) {
+        if (!navigator.onLine || ['TypeError','TimeoutError'].includes(error.name)) throw new Error(t('Сервис перевода недоступен. Повторите попытку позже.'));
+        throw new Error(t(error.message));
+      }
+    });
+  } catch { /* busy displays a localized error and restores the controls. */ }
+}
+
+async function translateProduct(product, locale) {
+  const scope = $('#translation-scope').value;
+  const plan = productTranslationPlan(state.document, product, locale, scope);
+  if (!plan.length) { toast(t('Нет текста для перевода.')); return; }
+  if (plan.some(item => item.entry?.text?.trim()) && !await confirmMessage(t('Заменить перевод?'),
+    t('Заполненные поля в выбранной группе будут заменены. Проверьте результат перед подтверждением.'), t('Перевести'))) return;
+  const suggestions = await translateTexts(locale, plan.map(item => item.source));
+  if (!suggestions || product !== state.product || locale !== state.editorTab) return;
+  const count = applyProductSuggestions(state.document, product, locale, plan, suggestions);
+  if (count) markDirty();
+  renderEditor();
+  $('#auto-translate').focus({ preventScroll: true });
+  toast(t(count === plan.length ? 'Перевод готов. Проверьте текст.' : 'Заполнены только совпадения из словаря. Для остальных текстов подключите Workers AI.'));
+}
+
+async function translateField(button) {
+  const field = button.closest('.field').querySelector('textarea, input');
+  const { locale, attribute, siteString, storePath } = field.dataset;
+  const language = locale || storePath?.split('.').at(-1);
+  let source;
+  if (attribute) source = state.document.attributes[attribute].source;
+  else if (siteString !== undefined) {
+    const key = Object.keys(state.document.store.strings)[Number(siteString)];
+    source = state.document.store.strings[key].ka || key;
+  } else if (storePath) source = storePath.split('.').slice(0,-1).reduce((item,key) => item[key], state.document.store).ka;
+  else source = field.closest('.home-titles').querySelector('[data-locale="ka"]').value;
+  const before = field.value;
+  if (before.trim() && !await confirmMessage(t('Заменить перевод?'), before, t('Перевести'))) return;
+  const values = await translateTexts(language, [source]);
+  if (!values?.[0] || !field.isConnected || field.value !== before) return;
+  if (field.maxLength > 0 && values[0].length > field.maxLength) { toast(t('Слишком много текста для перевода.'), true); return; }
+  field.value = values[0];
+  field.dispatchEvent(new Event('input', { bubbles: true }));
+  field.focus();
+}
 function translationEditor(product, locale) {
   const translation = savedTranslation(state.document, product.id, locale) || { fields: {}, specs: {} };
   const progress = coverage(state.document, product, locale);
-  const fields = TEXT_FIELDS.filter(key => key === 'name' || key === 'description' || state.originalIds.has(product.id) && product[key]?.trim());
-  return ui`<div class="translation-intro"><div><h3>${locale === 'ru' ? t('Русский перевод') : t('Английский перевод')}</h3><p>${progress.approved} из ${progress.total} полей проверено · исходный язык — грузинский</p></div></div>${fields.map(key => { const source = String(product[key] || ''); const entry = translation.fields[key]; const status = entryState(entry, source); return ui`<div class="translation-columns"><div><div class="translation-label-row"><span class="field-label">${t(FIELD_LABELS[key])} · KA</span><button class="text-button" data-copy-source="${key}" title="Копировать оригинал в перевод">${icon('copy')}</button></div><div class="translation-source" lang="ka">${e(source || t('Не заполнено'))}</div></div><label class="field"><span class="translation-label-row"><span class="field-label">${t(FIELD_LABELS[key])} · ${locale.toUpperCase()}</span><span class="translation-state ${status}">${t(STATE_NAMES[status])}</span></span>${key === 'name' || key === 'warranty' ? ui`<input data-translation-field="${key}" lang="${locale}" value="${e(entry?.text || '')}" placeholder="Введите перевод">` : ui`<textarea data-translation-field="${key}" lang="${locale}" rows="5" placeholder="Введите перевод">${e(entry?.text || '')}</textarea>`}${status === 'stale' ? ui`<details class="translation-warning"><summary>Оригинал изменился. Показать предыдущую версию</summary><p lang="ka">${e(entry.source)}</p></details>` : ''}</label></div>`; }).join('')}<section class="form-section"><div class="form-section-heading"><h3>Характеристики</h3><span>Название — общее, значение — для этого товара</span></div><div class="translation-table">${Object.entries(product.specs).map(([source, value]) => { const id = attributeId(state.document, source); const label = state.document.attributes[id]?.labels[locale]; const entry = translation.specs[id]; return ui`<label class="field"><span class="field-label" lang="ka">${e(source)} · название</span><input data-translation-label="${e(id)}" lang="${locale}" value="${e(label?.text || '')}" placeholder="Перевод названия"></label><label class="field"><span class="field-label" lang="ka">${e(value)} · значение</span><input data-translation-spec="${e(id)}" data-source="${e(value)}" lang="${locale}" value="${e(entry?.text || '')}" placeholder="${/[\u10a0-\u10ff\u1c90-\u1cbf]/u.test(value) ? t('Введите перевод') : t('Можно оставить исходное значение')}"></label>`; }).join('')}</div></section><div class="translation-bottom"><p>В превью и публикацию подставляются только проверенные переводы актуального оригинала. Для остальных полей используется грузинский текст.</p><button class="button secondary" id="approve-product-translation">${icon('check')}Подтвердить перевод</button></div>`;
+  const fields = EDITABLE_TEXT_FIELDS;
+  return ui`<div class="translation-intro"><div><div class="translation-target"><h3>${locale === 'ru' ? t('Русский перевод') : t('Английский перевод')}</h3>${translationFlags(product)}</div><p>${progress.approved} из ${progress.total} полей проверено · исходный язык — грузинский</p></div>
+    <div class="translation-actions">
+      <select id="translation-scope" aria-label="Поля для автоперевода">
+        <option value="missing">Только пустые</option>
+        <option value="refresh">Пустые и устаревшие</option>
+        <option value="replace">Все поля товара</option>
+      </select>
+      <button type="button" class="button secondary" id="auto-translate">${icon('sparkles')}Автоперевод</button>
+    </div></div>${fields.map(key => { const source = String(product[key] || ''); const entry = translation.fields[key]; const status = entryState(entry, source); return ui`<div class="translation-columns"><div><div class="translation-label-row"><span class="field-label">${t(FIELD_LABELS[key])} · KA</span><button class="text-button" data-copy-source="${key}" title="Копировать оригинал в перевод">${icon('copy')}</button></div><div class="translation-source" lang="ka">${e(source || t('Не заполнено'))}</div></div><label class="field"><span class="translation-label-row"><span class="field-label">${t(FIELD_LABELS[key])} · ${locale.toUpperCase()}</span><span class="translation-state ${status}">${t(STATE_NAMES[status])}</span></span>${key === 'name' ? ui`<input data-translation-field="${key}" lang="${locale}" value="${e(entry?.text || '')}" placeholder="Введите перевод">` : ui`<textarea data-translation-field="${key}" lang="${locale}" rows="5" placeholder="Введите перевод">${e(entry?.text || '')}</textarea>`}${status === 'stale' ? ui`<details class="translation-warning"><summary>Оригинал изменился. Показать предыдущую версию</summary><p lang="ka">${e(entry.source)}</p></details>` : ''}</label></div>`; }).join('')}<section class="form-section"><div class="form-section-heading"><h3>Характеристики</h3><span>Название — общее, значение — для этого товара</span></div><div class="translation-table">${Object.entries(product.specs).map(([source, value]) => { const id = attributeId(state.document, source); const label = state.document.attributes[id]?.labels[locale]; const entry = translation.specs[id]; return ui`<label class="field"><span class="field-label" lang="ka">${e(source)} · название</span><input data-translation-label="${e(id)}" lang="${locale}" value="${e(label?.text || '')}" placeholder="Перевод названия"></label><label class="field"><span class="field-label" lang="ka">${e(value)} · значение</span><input data-translation-spec="${e(id)}" data-source="${e(value)}" lang="${locale}" value="${e(entry?.text || '')}" placeholder="${/[\u10a0-\u10ff\u1c90-\u1cbf]/u.test(value) ? t('Введите перевод') : t('Можно оставить исходное значение')}"></label>`; }).join('')}</div></section><div class="translation-bottom"><p>В превью и публикацию подставляются только проверенные переводы актуального оригинала. Для остальных полей используется грузинский текст.</p><button class="button secondary" id="approve-product-translation">${icon('check')}Подтвердить перевод</button></div>`;
 }
-function previewEditor(product) {
-  const localized = localizedProduct(state.document, product, state.previewLocale);
-  return ui`<div class="preview-controls">${['ka', 'ru', 'en'].map(locale => `<button class="${state.previewLocale === locale ? 'active' : ''}" data-preview-locale="${locale}">${{ ka: 'ქართული', ru: 'Русский', en: 'English' }[locale]}</button>`).join('')}</div><article class="product-preview">${imageMarkup(localized, '320px')}<div><h3 lang="${state.previewLocale}">${e(localized.name)}</h3><div class="preview-price">${e(money(product.price))}</div><p lang="${state.previewLocale}">${e(localized.description || t('Описание пока не заполнено.'))}</p><dl>${Object.entries(localized.specs).map(([key, value]) => `<dt>${e(key)}</dt><dd>${e(value)}</dd>`).join('')}</dl></div></article><p class="preview-note">Это превью содержимого карточки. Цены, наличие и фотографии общие для всех языков. Непроверенные переводы показываются в редакторе, но не подставляются вместо оригинала.</p>`;
+function previewEditor() {
+  const group = (key, label, value, options) => `<div class="preview-controls" role="group" aria-label="${e(t(label))}">${Object.entries(options).map(([id, text]) =>
+    `<button type="button" data-preview-${key}="${id}" class="${id === value ? 'active' : ''}" aria-pressed="${id === value}">${e(text)}</button>`).join('')}</div>`;
+  return `<div class="product-preview-tools">
+    ${previewFlags(state.previewLocale,'data-preview-locale')}
+    ${group('kind','Вид предпросмотра',state.previewKind,{page:t('Страница товара'),card:t('Карточка')})}
+    ${group('device','Размер экрана',state.previewDevice,{desktop:t('Компьютер'),mobile:t('Телефон')})}
+  </div><div class="preview-paper" data-product-preview></div>
+  <p class="preview-note">${t('Показываются проверенные переводы. Если перевода нет, виден грузинский оригинал.')}</p>`;
 }
 function updateEditorIdentity(product) {
   const title = $('#editor-title');
@@ -512,21 +651,20 @@ function renderEditor() {
   $('#editor-cover').hidden = !product.images.length;
   $('#editor-cover').innerHTML = product.images.length ? imageMarkup(product) : '';
   $('#duplicate-product').hidden = !state.originalIds.has(product.id) && !product.name.trim();
-  $$('.editor-tab').forEach(tab => { const active = tab.dataset.editorTab === state.editorTab; tab.classList.toggle('active', active); tab.setAttribute('aria-selected', String(active)); tab.tabIndex = active ? 0 : -1; tab.id = 'editor-tab-' + tab.dataset.editorTab; tab.setAttribute('aria-controls', 'editor-body'); });
-  $('#editor-body').setAttribute('aria-labelledby', 'editor-tab-' + state.editorTab);
-  for (const locale of LOCALES) {
-    const progress = coverage(state.document, product, locale);
-    const status = $(`#${locale}-tab-status`);
-    status.className = 'tab-status ' + (progress.total ? progress.state : 'missing');
-    status.title = t(STATE_NAMES[progress.total ? progress.state : 'missing']);
-  }
-  $('#editor-body').innerHTML = state.editorTab === 'base' ? baseEditor(product) : state.editorTab === 'media' ? mediaEditor(product) : state.editorTab === 'specs' ? specsEditor(product) : LOCALES.includes(state.editorTab) ? translationEditor(product, state.editorTab) : previewEditor(product);
+  const activeTab = LOCALES.includes(state.editorTab) ? 'base' : state.editorTab;
+  $$('.editor-tab').forEach(tab => { const active = tab.dataset.editorTab === activeTab; tab.classList.toggle('active', active); tab.setAttribute('aria-selected', String(active)); tab.tabIndex = active ? 0 : -1; tab.id = 'editor-tab-' + tab.dataset.editorTab; tab.setAttribute('aria-controls', 'editor-body'); });
+  $('#editor-body').dataset.tab = state.editorTab;
+  $('#editor-body').setAttribute('aria-labelledby', 'editor-tab-' + activeTab);
+  $('#editor-body').innerHTML = state.editorTab === 'base' ? baseEditor(product) : state.editorTab === 'media' ? mediaEditor(product) : state.editorTab === 'specs' ? specsEditor(product) : state.editorTab === 'delivery' ? deliveryEditor.renderProduct(product) : LOCALES.includes(state.editorTab) ? translationEditor(product, state.editorTab) : previewEditor();
+  if (state.editorTab === 'base') checkSku();
+  if (state.editorTab === 'preview') showProduct($('[data-product-preview]'), product, state, state.previewLocale, state.previewDevice, state.previewKind);
 }
 function selectEditorTab(tab) {
   state.editorTab = tab.dataset.editorTab;
   renderEditor();
   $('#editor-body').scrollTop = 0;
-  tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  if (tab.isConnected) tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  else $('.translation-flags [aria-pressed=true]')?.focus({preventScroll:true});
 }
 function showProductDialog(trigger, focusName = false) {
   const dialog = $('#product-dialog');
@@ -535,7 +673,7 @@ function showProductDialog(trigger, focusName = false) {
     dialog.showModal();
   }
   $('#editor-body').scrollTop = 0;
-  const target = focusName ? $('#product-name') : $('.editor-tab.active');
+  const target = focusName ? $('#product-name') : $('.translation-flags [aria-pressed=true]') || $('.editor-tab.active');
   target?.focus({ preventScroll: true });
   $('.editor-tab.active').scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
@@ -549,6 +687,7 @@ function newProduct(copy, trigger) {
   const previous = product.id;
   product.id = (copy ? copy.id.slice(0, 110) + '-copy-' : 'new-product-') + crypto.randomUUID().slice(0, 7);
   if (copy) {
+    product.sku = '';
     state.document.catalog.products.unshift(product);
     for (const locale of LOCALES) {
       const translation = savedTranslation(state.document, previous, locale);
@@ -568,7 +707,7 @@ async function saveDraft() {
   const products = state.session.storage === 'postgres' && priceAndAvailabilityChanges(
     state.server.document, state.document, state.server.productRevisions
   );
-  const errors = products || workspace ? [] : validateDocument(state.document);
+  const errors = products || workspace ? skuErrors(knownSkus()) : validateDocument(state.document);
   if (errors.length) { await confirmMessage(t('Проверьте данные'), errors.map(t).join('\n'), t('Понятно')); throw new Error(t('Черновик не сохранён: исправьте отмеченные поля.')); }
   return busy(t('Сохраняем черновик…'), async () => {
     const expectedRevision = state.server.revision;
@@ -614,7 +753,7 @@ async function reviewPublication() {
     const isLocal = state.session.environment === 'local'; const isStaging = state.session.environment !== 'production';
     const canRetry = state.server.pending || state.postgresPublication?.retryable && state.postgresPublication.revision === review.revision;
     $('#review-title').textContent = canRetry ? t('Повторить публикацию') : t('Проверка изменений');
-    $('#review-body').innerHTML = ui`<div class="review-banner">${isLocal ? t('Вы публикуете в локальную тестовую копию. Рабочий магазин не изменится.') : isStaging ? t('Вы публикуете в отдельный тестовый каталог Cloudflare.') : t('Изменения будут опубликованы в рабочий каталог магазина.')}</div><div class="review-stat"><span>Версия черновика</span><strong>v${review.revision}</strong></div><div class="review-stat"><span>Товаров в каталоге</span><strong>${review.productCount}</strong></div><div class="review-stat"><span>Новые товары</span><strong>${added}</strong></div><div class="review-stat"><span>Изменённые товары</span><strong>${changed}</strong></div><div class="review-stat"><span>Удаляемые товары</span><strong>${removed}</strong></div><div class="review-stat"><span>Переводы и словарь</span><strong>${review.translationsChanged ? t('Есть изменения') : t('Без изменений')}</strong></div>${review.removed.length ? ui`<div class="review-items">Будут удалены: ${review.removed.map(e).join(', ')}${remaining > 0 ? ui` и ещё ${remaining}` : ''}</div>` : ''}${review.errors.length ? `<div class="review-errors">${review.errors.map(error=>e(t(error))).join('<br>')}</div>` : ''}<p class="review-note">Сохранённые версии доступны в истории. Непроверенные или устаревшие переводы не заменяют грузинский оригинал.</p><div class="review-stat"><span>Настройки магазина</span><strong>${(review.storeChanges || []).map(key=>({categories:t("Категории"),campaigns:t("Акции"),heroes:t("Баннеры"),home:t("Компоновка главной"),strings:t("Тексты сайта"),company:t("Контакты")})[key]).join(", ") || t("Без изменений")}</strong></div><p class="review-note">${state.session.storage === 'postgres' ? t('Готовые страницы, цены и фид обновятся вместе.') : t('Цены, акции и компоновка главной обновляются из публичного API. Для поисковых систем и работы без JavaScript пересоберите сайт. Новые страницы товаров тоже требуют сборки.')}</p><label class="confirm-checkbox"><input id="publication-confirm" type="checkbox"><span>Я проверил изменения и хочу опубликовать эту версию${isStaging ? t(' в тестовый каталог') : ''}.</span></label>`;
+    $('#review-body').innerHTML = ui`<div class="review-banner">${isLocal ? t('Вы публикуете в локальную тестовую копию. Рабочий магазин не изменится.') : isStaging ? t('Вы публикуете в отдельный тестовый каталог Cloudflare.') : t('Изменения будут опубликованы в рабочий каталог магазина.')}</div><div class="review-stat"><span>Версия черновика</span><strong>v${review.revision}</strong></div><div class="review-stat"><span>Товаров в каталоге</span><strong>${review.productCount}</strong></div><div class="review-stat"><span>Новые товары</span><strong>${added}</strong></div><div class="review-stat"><span>Изменённые товары</span><strong>${changed}</strong></div><div class="review-stat"><span>Удаляемые товары</span><strong>${removed}</strong></div><div class="review-stat"><span>Переводы и словарь</span><strong>${review.translationsChanged ? t('Есть изменения') : t('Без изменений')}</strong></div>${review.removed.length ? ui`<div class="review-items">Будут удалены: ${review.removed.map(e).join(', ')}${remaining > 0 ? ui` и ещё ${remaining}` : ''}</div>` : ''}${review.errors.length ? `<div class="review-errors">${review.errors.map(error=>e(t(error))).join('<br>')}</div>` : ''}<p class="review-note">Сохранённые версии доступны в истории. Непроверенные или устаревшие переводы не заменяют грузинский оригинал.</p><div class="review-stat"><span>Настройки магазина</span><strong>${(review.storeChanges || []).map(key=>({categories:t("Категории"),campaigns:t("Акции"),heroes:t("Баннеры"),home:t("Компоновка главной"),strings:t("Тексты сайта"),company:t("Контакты"),delivery:t("Цена доставки")})[key]).join(", ") || t("Без изменений")}</strong></div><p class="review-note">${state.session.storage === 'postgres' ? t('Готовые страницы, цены и фид обновятся вместе.') : t('Цены, акции и компоновка главной обновляются из публичного API. Для поисковых систем и работы без JavaScript пересоберите сайт. Новые страницы товаров тоже требуют сборки.')}</p><label class="confirm-checkbox"><input id="publication-confirm" type="checkbox"><span>Я проверил изменения и хочу опубликовать эту версию${isStaging ? t(' в тестовый каталог') : ''}.</span></label>`;
     if (review.blogChanges?.length) {
       const statuses = { draft: 'Черновик', published: 'Для сайта', archived: 'В архиве' };
       const status = key => e(t(statuses[key] || 'Нет в списке'));
@@ -675,6 +814,7 @@ document.addEventListener('input', event => {
       for (const locale of LOCALES) { const entry = savedTranslation(state.document, old, locale); if (entry) { delete state.document.translations[locale].products[old]; state.document.translations[locale].products[product.id] = entry; } }
       for (const block of state.document.store.home || []) if (block.type === 'products') block.productIds = block.productIds.map(id => id === old ? product.id : id);
     }
+    if (fieldName === 'sku' || fieldName === 'id') checkSku();
     if (fieldName === 'name' || fieldName === 'sku') {
       updateEditorIdentity(product);
       $('#duplicate-product').hidden = !state.originalIds.has(product.id) && !product.name.trim();
@@ -687,7 +827,6 @@ document.addEventListener('input', event => {
 });
 document.addEventListener('change', event => {
   const target = event.target; if (state.busy || !state.document) return;
-  if (target.id === 'category-filter') { state.category = target.value; state.page = 1; updateCatalogPage(); }
   if (target.id === 'sort-filter') { state.sort = target.value; state.page = 1; updateCatalogPage(); }
   if (state.product && target.dataset.productChoice) {
     const key = target.dataset.productChoice;
@@ -715,12 +854,25 @@ document.addEventListener('change', event => {
     pairs[index][part === 'key' ? 0 : 1] = target.value; state.product.specs = Object.fromEntries(pairs); registerAttributes(state.document); markDirty();
   }
 });
+$('#product-rows').addEventListener('click', event => {
+  if (event.target.closest('button') || window.getSelection()?.toString()) return;
+  event.target.closest('tr')?.querySelector('.product-cell')?.click();
+});
 document.addEventListener('click', async event => {
   const button = event.target.closest('button'); if (!button || state.busy || !state.document) return;
-  if (button.dataset.openProduct) { openProduct(button.dataset.openProduct, state.view === 'translations' ? 'ru' : 'base', button); return; }
+  if (button.id === 'generate-sku') { await generateSku(button); return; }
+  if (button.hasAttribute('data-auto-field')) { await translateField(button); return; }
+  if (button.id === 'auto-translate') { await translateProduct(state.product, state.editorTab); return; }
+  if (button.dataset.openProduct) { openProduct(button.dataset.openProduct, button.dataset.openTab || (state.view === 'translations' ? 'ru' : 'base'), button); return; }
   if (button.dataset.tab) { await setCatalogFilter(button.dataset.tab); return; }
   if (button.dataset.editorTab) { selectEditorTab(button); return; }
-  if (button.dataset.previewLocale) { state.previewLocale = button.dataset.previewLocale; renderEditor(); return; }
+  if (button.closest('.product-preview-tools')) {
+    for (const key of ['previewLocale','previewDevice','previewKind']) if (button.dataset[key]) state[key] = button.dataset[key];
+    const attr = button.getAttributeNames().find(name => name.startsWith('data-preview-'));
+    renderEditor();
+    $(`[${attr}="${button.getAttribute(attr)}"]`).focus({preventScroll:true});
+    return;
+  }
   if (button.hasAttribute('data-close-dialog')) { button.closest('dialog').close(); return; }
   if (button.dataset.restore) {
     if (!await confirmMessage(t('Восстановить версию?'), ui`Версия ${button.dataset.restore} станет новым черновиком. ${state.dirty ? t('Несохранённые изменения будут заменены. ') : ''}Для появления на сайте потребуется отдельная публикация.`, t('Восстановить в черновик'))) return;
@@ -951,9 +1103,11 @@ $('#product-dialog').addEventListener('close', () => {
   productDialogTrigger = null;
   unstartedProduct = null;
   state.product = null;
+  $('#editor-body').replaceChildren();
   render();
-  const replacement = productId && $$('.product-cell').find(button => button.dataset.openProduct === productId);
+  const replacement = productId && $$('[data-open-product]').find(button => button.dataset.openProduct === productId && button.dataset.openTab === trigger.dataset.openTab);
   const target = replacement || (trigger?.isConnected && !trigger.hidden ? trigger : null)
+    || (state.view === 'delivery' ? $('#delivery-search') : null)
     || ($('#add-product').hidden ? $('#catalog-search') : $('#add-product'));
   target.focus({ preventScroll: true });
 });
@@ -978,8 +1132,8 @@ document.addEventListener('click', event => {
 window.addEventListener('hashchange', switchView);
 window.addEventListener('beforeunload', event => { if (state.dirty) { event.preventDefault(); event.returnValue = ''; } });
 document.addEventListener('keydown', event => {
-  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k' && !document.querySelector('dialog[open]')) {
-    const search = state.view === 'blog' ? $('#blog-view input[type=search]') : $('#catalog-search');
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k' && !document.querySelector('dialog[open]:not(#product-dialog)')) {
+    const search = $('#product-dialog').open ? $('#editor-search') : state.view === 'blog' ? $('#blog-view input[type=search]') : state.view === 'delivery' ? $('#delivery-search') : $('#catalog-search');
     if (search?.offsetParent) { event.preventDefault(); search.focus(); }
   }
   if (event.key === 'Escape' && $('#sidebar').classList.contains('open')) { setMobileMenu(false); $('#mobile-menu').focus(); }
@@ -994,10 +1148,10 @@ document.addEventListener('keydown', event => {
   const rtl = document.documentElement.matches(':dir(rtl)');
   const nextTabKey = editorLayout.matches ? 'ArrowDown' : rtl ? 'ArrowLeft' : 'ArrowRight';
   const previousTabKey = editorLayout.matches ? 'ArrowUp' : rtl ? 'ArrowRight' : 'ArrowLeft';
-  const rowOffset = editorLayout.matches ? 0 : { ArrowDown: 3, ArrowUp: -3 }[event.key] || 0;
-  if (event.target.matches('[data-editor-tab]') && (rowOffset || [nextTabKey, previousTabKey, 'Home', 'End'].includes(event.key))) {
+  const rowOffset = editorLayout.matches ? 0 : { ArrowDown: 2, ArrowUp: -2 }[event.key] || 0;
+  if (event.target.matches('.editor-tab') && (rowOffset || [nextTabKey, previousTabKey, 'Home', 'End'].includes(event.key))) {
     event.preventDefault();
-    const tabs = $$('[data-editor-tab]'); const index = tabs.indexOf(event.target);
+    const tabs = $$('.editor-tab'); const index = tabs.indexOf(event.target);
     const offset = rowOffset || (event.key === nextTabKey ? 1 : -1);
     const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : (index + offset + tabs.length) % tabs.length;
     selectEditorTab(tabs[next]); tabs[next].focus({ preventScroll: true });
@@ -1028,8 +1182,51 @@ document.addEventListener('error', event => {
 }, true);
 window.addEventListener('studio:language-change',()=>{render();if(state.product)renderEditor();if($('#review-dialog').open)reviewPublication();});
 hydrateIcons();
+const scheme = matchMedia('(prefers-color-scheme: dark)');
+function preference(key, fallback) {
+  try { return localStorage.getItem('enka-studio-' + key) || fallback; } catch { return fallback; }
+}
+function remember(key, value) {
+  try { localStorage.setItem('enka-studio-' + key, value); } catch { /* Session-only preference. */ }
+}
+function setTheme(theme) {
+  const dark = theme === 'dark';
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  $('#theme-switch').innerHTML = icon(dark ? 'sun' : 'moon');
+  $('#theme-switch').setAttribute('aria-pressed', String(dark));
+  $('meta[name="theme-color"]').content = dark ? '#101720' : '#fafbfd';
+}
+function systemTheme() { setTheme(preference('theme', scheme.matches ? 'dark' : 'light')); }
+systemTheme();
+scheme.addEventListener('change', systemTheme);
+$('#theme-switch').onclick = () => {
+  const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  setTheme(theme);
+  remember('theme', theme);
+};
+function setLayout(mode) {
+  $('#products-panel').classList.toggle('as-grid', mode === 'grid');
+  for (const image of $$('#product-rows img[srcset]')) image.sizes = mode === 'grid' ? '210px' : '46px';
+  for (const button of $$('[data-layout]')) button.setAttribute('aria-pressed', String(button.dataset.layout === mode));
+}
+setLayout(preference('layout', 'list'));
+for (const button of $$('[data-layout]')) button.onclick = () => {
+  setLayout(button.dataset.layout);
+  remember('layout', button.dataset.layout);
+};
+$('#page-size').onchange = event => {
+  state.pageSize = Number(event.target.value);
+  state.page = 1;
+  updateCatalogPage();
+};
+const renderCategoryFilter = connectSearch({
+  state, api, e, imageMarkup, toast,
+  chooseCategory(value) { state.category = value; state.page = 1; updateCatalogPage(); },
+  chooseProduct(id) { unstartedProduct = null; openProduct(id, state.editorTab); }
+});
 setMobileMenu(false);
 $('#catalog-search-shortcut').textContent = /Mac|iPhone|iPad/i.test(navigator.platform) ? '⌘ K' : 'Ctrl K';
+$('.product-lookup kbd').textContent = $('#catalog-search-shortcut').textContent;
 async function initializeStudio() {
   try {
     $('#connection-alert').hidden = true;

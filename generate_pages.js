@@ -71,6 +71,7 @@ function productPageMetadata(product, page = {}, { cardOnly = false, includeDesc
     images: [...new Set(rawImages.map(normalizeMedia).filter(Boolean))],
     ...(Object.keys(cardSrcsets).length ? { card_srcsets: cardSrcsets, card_image_sizes: cardImages.sizes } : {}),
     ...(!cardOnly ? {
+      ...(product.deliveryRates ? { delivery_rates: product.deliveryRates, delivery_summary: product.deliverySummary } : {}),
       specs: product.specs && typeof product.specs === 'object' ? product.specs : {},
       description: product.description || '',
       longDescription: product.longDescription || product.description || '',
@@ -106,7 +107,13 @@ async function generatePages({ catalogFile, localeFiles = {}, catalogs, root = p
   }
   normalizeCatalog(data);
   if (data._enkaPublication?.blog && !Array.isArray(data._enkaBlog)) throw new Error('Published blog is missing. Use the blog-enabled catalog API or a published Studio export.');
-  const products = await buildStoreContent(data, root, now);
+  const { deliveryRates, deliverySummary } = await import('./admin/public/delivery.js');
+  const delivery = data._enkaStore?.delivery;
+  const products = (await buildStoreContent(data, root, now)).map(product => {
+    if (!delivery && !product.delivery) return product;
+    const rates = deliveryRates(delivery, product);
+    return { ...product, deliveryRates: rates, deliverySummary: deliverySummary(rates) };
+  });
   const localizedProducts = buildStorefrontLocales(root, data, translations, products, productFrontMatter, virtualProducts && {
     rows: virtualProducts.localized, selectedIds: virtualProducts.selectedIds, metadata: productPageMetadata
   });

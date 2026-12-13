@@ -1,3 +1,4 @@
+import { handleTranslation } from './server/translate.mjs';
 import { DurableObject } from 'cloudflare:workers';
 import { authenticate } from './server/auth.mjs';
 import { CatalogService, handleApi, json, ApiError } from './server/service.mjs';
@@ -74,6 +75,7 @@ export default {
     if (!['staging', 'production'].includes(env.APP_ENV)) return secure(json({ error: 'Не задано корректное окружение панели.' }, 503));
     const url = new URL(request.url);
     if (!['GET', 'HEAD'].includes(request.method) && request.headers.get('Origin') !== url.origin) return secure(json({ error: 'Запрос должен быть отправлен из этой панели.' }, 403));
+    if (url.pathname === '/api/translate') return secure(await handleTranslation(request, env.AI));
     if (url.pathname.startsWith('/api/studio/')) return secure(await handleStudioApi(request, env, auth.identity));
     const imageProfile = responsivePhotoRoutes.get(url.pathname);
     if ((url.pathname === '/api/upload' || imageProfile) && request.method === 'POST') {

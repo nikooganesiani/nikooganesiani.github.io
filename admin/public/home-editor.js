@@ -1,3 +1,5 @@
+import { previewFlags } from './preview.js';
+import { showHome, campaignHTML, bannersHTML, categoriesHTML, blogShelf } from './preview.js';
 import { t, getLocale } from './studio-i18n.js';
 import { clone, localizedProduct, storeEngine as engine } from './model.js';
 
@@ -19,7 +21,6 @@ const icons = { banner: 'image', categories: 'grid', campaign: 'tag', blog: 'edi
 const locales = ['ka', 'ru', 'en'];
 
 export function createHomeEditor({ root, state, escape: e, icon, markDirty, confirmMessage, toast }) {
-  const visuals = globalThis.EnkaStoreVisuals;
   const store = () => state.document.store;
   const products = () => state.document.catalog.products;
   const blocks = () => engine.homeLayout(store());
@@ -31,9 +32,10 @@ export function createHomeEditor({ root, state, escape: e, icon, markDirty, conf
   let selected = '';
   let panel = 'edit';
   let locale = 'ka';
-  let device = 'desktop';
+  let device = matchMedia('(max-width: 760px)').matches ? 'mobile' : 'desktop';
   let search = '';
   let drag;
+  let paintTimer;
 
   function action(key, label, symbol, attrs = '') {
     return `<button type="button" class="button secondary" data-home-action="${key}" ${attrs}>${symbol ? icon(symbol) : ''}${tr(label)}</button>`;
@@ -88,58 +90,69 @@ export function createHomeEditor({ root, state, escape: e, icon, markDirty, conf
       case 'category':
       case 'products':
         return `${block.type === 'category' ? select('Категория', 'sourceId', block.sourceId, [['', t('Выберите категорию')], ...store().categories.map(item => [item.id, name(item)])]) : ''}
-          <fieldset class="home-titles"><legend>${tr(block.type === 'category' ? 'Свой заголовок (необязательно)' : 'Заголовок на витрине')}</legend><div>${locales.map(lang => `<label class="field"><span class="field-label" lang="${lang}">${lang.toUpperCase()}</span><input type="text" maxlength="200" lang="${lang}" data-home-field="title" data-locale="${lang}" value="${e(block.title[lang])}"></label>`).join('')}</div></fieldset>
+          <fieldset class="home-titles"><legend>${tr(block.type === 'category' ? 'Свой заголовок (необязательно)' : 'Заголовок на витрине')}</legend><div>${locales.map(lang => `<div class="field"><div class="translatable-label"><span class="field-label" lang="${lang}">${lang.toUpperCase()}</span>${lang === 'ka' ? '' : `<button type="button" data-auto-field title="${tr('Автоперевод')}" aria-label="${tr('Автоперевод')}">${icon('sparkles')}</button>`}</div><input aria-label="${lang.toUpperCase()}" type="text" maxlength="200" lang="${lang}" data-home-field="title" data-locale="${lang}" value="${e(block.title[lang])}"></div>`).join('')}</div></fieldset>
           <label class="field home-limit"><span class="field-label">${tr('Максимум товаров в ряду')}</span><input type="number" data-home-field="limit" min="1" max="48" step="1" value="${block.limit}"></label>
           ${block.type === 'products' ? productPicker(block) : `<p class="home-hint">${tr('Если заголовок пуст, используется название категории.')}</p>`}`;
       default: return '';
     }
   }
   function inspector(block, total) {
-    return `<section class="home-pane home-inspector" aria-labelledby="home-inspector-title"><header class="home-pane-header"><span class="home-block-icon">${icon(icons[block.type])}</span><div><h2 id="home-inspector-title" tabindex="-1">${tr(labels[block.type])}</h2><p>${tr(descriptions[block.type])}</p></div>${iconAction('block-list', 'К списку блоков', 'arrow-up', 'data-home-return')}</header>
-      <div class="home-inspector-body"><label class="home-toggle"><input type="checkbox" data-home-field="enabled"${block.enabled ? ' checked' : ''}><span>${tr('Показывать на главной')}</span></label>${contentFields(block)}</div>
-      <footer class="home-inspector-actions">${engine.homeSingletons.includes(block.type) ? '' : action('copy', 'Дублировать', 'copy', total >= engine.homeLimit ? 'disabled' : '')}${action('remove', 'Удалить блок', 'trash', 'data-tone="danger"')}</footer></section>`;
+    const enabled = `<label class="home-toggle"><input type="checkbox" data-home-field="enabled"${block.enabled ? ' checked' : ''}><span>${tr('Показывать на главной')}</span></label>`;
+    const preview = block.type === 'recommendations' ? '' : `<div class="block-sample">
+      <div class="sample-tools"><h3>${tr('Живое превью')}</h3>${previewControls()}</div>
+      <div class="preview-paper" data-block-preview></div></div>`;
+    return `<section class="home-pane home-inspector" aria-labelledby="home-inspector-title">
+      <header class="home-pane-header"><div><h2 id="home-inspector-title" tabindex="-1">${tr(labels[block.type])}</h2><p>${tr(descriptions[block.type])}</p></div>
+        <div class="home-inspector-actions">${engine.homeSingletons.includes(block.type) ? '' : iconAction('copy','Дублировать','copy', total >= engine.homeLimit ? 'disabled' : '')}${iconAction('remove','Удалить блок','trash','data-tone="danger"')}${iconAction('block-list','К списку блоков','arrow-up','data-home-return')}</div>
+      </header>
+      <div class="home-inspector-body">${enabled}<div class="block-properties">${contentFields(block)}</div></div>
+      ${preview}
+    </section>`;
   }
-  function thumb(url, alt = '') {
-    return engine.safeImage(url) ? `<img src="${e(url)}" alt="${e(alt)}" loading="lazy">` : icon('image');
+
+  function previewControls() {
+    return `<div class="home-preview-controls">${previewFlags(locale,'data-home-language')}${select('Экран', 'device', device, [['desktop', t('Компьютер')], ['mobile', t('Телефон')]])}</div>`;
   }
+
+  function paintPreview(host, list) {
+    if (!host) return;
+    const now = Date.now();
+    const needsProducts = list.some(block => ['campaign','category','products'].includes(block.type));
+    const priced = needsProducts ? engine.applyProducts(products(), store(), now) : [];
+    const rows = needsProducts ? engine.rows(priced, store(), now, true) : [];
+    const html = list.map(block => previewContent(block,priced,rows)).join('');
+    if (html) showHome(host,html,locale,device,state);
+    else {
+      host.parentElement.querySelector('.expand-preview')?.remove();
+      host.textContent = t('Сейчас блок скрыт на витрине, потому что в нём нет содержимого.');
+    }
+  }
+
   function previewRow(row) {
-    const frame = visuals.campaignFrame(row, locale);
-    const cards = row.products.slice(0, 8).map(product => {
-      const localized = localizedProduct(state.document, product, locale);
-      return `<article class="studio-campaign-card"><div class="home-thumb">${thumb(product.images?.find(engine.safeImage))}</div><strong>${e(localized.name)}</strong><span>${e(product.price)} ₾</span></article>`;
-    }).join('');
-    return frame.start + cards + frame.end;
+    return campaignHTML(row,state,locale);
   }
   function previewContent(block, priced, rows) {
     if (block.type === 'banner') {
-      const banners = engine.banners(store()).filter(banner => !block.sourceId || banner.id === block.sourceId).map(banner => {
-        const mobile = device === 'mobile' && engine.safeImage(banner.mobileImage);
-        return visuals.hero(mobile ? { ...banner, image: banner.mobileImage } : banner, locale);
-      }).join('');
-      return banners ? `<div class="home-preview-banners" tabindex="0" aria-label="${tr('Баннеры')}">${banners}</div>` : '';
+      return bannersHTML(engine.banners(store()).filter(banner => !block.sourceId || banner.id === block.sourceId),locale);
     }
     if (block.type === 'campaign') return rows.filter(row => block.sourceId ? row.id === block.sourceId : row.showRow).map(previewRow).join('');
     if (block.type === 'products' || block.type === 'category') {
       const shelf = engine.homeProducts(block, priced, store(), locale);
       return shelf.products.length ? previewRow({ ...shelf, id: block.id, title: { ka: shelf.title }, template: 'cards' }) : '';
     }
-    if (block.type === 'categories') return `<div class="home-preview-categories">${store().categories.filter(item => item.visible !== false).map(item => visuals.category(item, locale, state.storeIcons?.[item.icon]?.icon || '')).join('')}</div>`;
+    if (block.type === 'categories') return categoriesHTML(store().categories.filter(item => item.visible !== false),state,locale);
     if (block.type === 'blog') {
       const published = (state.document.blog || []).filter(article => article.status === 'published').sort((a, b) => b.rank - a.rank || b.date.localeCompare(a.date) || a.slug.localeCompare(b.slug));
       const featured = published.filter(article => article.homepage);
       if (!featured.length) return '';
-      return `<div class="home-preview-blog">${[...featured, ...published.filter(article => !article.homepage)].slice(0, 8).map(article => `<article><div class="home-thumb">${thumb(article.cover)}</div><strong>${e((article.editions[locale]?.enabled ? article.editions[locale] : article.editions.ka).title)}</strong></article>`).join('')}</div>`;
+      return blogShelf([...featured, ...published.filter(article => !article.homepage)].slice(0, Math.max(14,featured.length)), locale);
     }
-    return `<p class="home-preview-note">${tr('Состав этой ленты зависит от посетителя.')}</p>`;
+    return '';
   }
   function preview(list) {
-    const now = Date.now();
-    const priced = engine.applyProducts(products(), store(), now);
-    const rows = engine.rows(priced, store(), now, true);
-    return `<section class="home-pane home-preview"><header class="home-pane-header"><div><h2>${tr('Витрина из черновика')}</h2><p>${tr('Показаны включённые блоки. Акции рассчитаны на текущий момент.')}</p></div><div class="home-preview-controls">${select('Язык витрины', 'locale', locale, [['ka', 'ქართული'], ['ru', 'Русский'], ['en', 'English']])}${select('Экран', 'device', device, [['desktop', t('Компьютер')], ['mobile', t('Телефон')]])}</div></header>
-      <div class="home-preview-canvas studio-preview-device" data-device="${device}" data-home-preview>
-        ${list.filter(block => block.enabled).map(block => `<section class="home-preview-block"><h3>${tr(labels[block.type])}</h3>${previewContent(block, priced, rows) || `<p class="home-preview-note">${tr('Сейчас блок скрыт на витрине, потому что в нём нет содержимого.')}</p>`}</section>`).join('') || `<p class="home-preview-note">${tr('Включите хотя бы один блок для предпросмотра.')}</p>`}
-      </div></section>`;
+    return `<section class="home-pane home-preview"><header class="home-pane-header"><div><h2>${tr('Витрина из черновика')}</h2><p>${tr('Показаны включённые блоки. Акции рассчитаны на текущий момент.')}</p></div>${previewControls()}</header>
+      <div class="preview-paper" data-home-preview></div>
+      ${list.some(block => block.enabled && block.type === 'recommendations') ? `<p class="home-preview-note">${tr('Персональные рекомендации')} · ${tr('Состав этой ленты зависит от посетителя.')}</p>` : ''}</section>`;
   }
   function addMenu(list, current) {
     if (list.length >= engine.homeLimit) return `<button type="button" class="button primary" disabled>${icon('plus')}${tr('Добавить блок')}</button>`;
@@ -148,23 +161,30 @@ export function createHomeEditor({ root, state, escape: e, icon, markDirty, conf
       ${engine.homeTypes.map(type => `<button type="button" data-home-action="add" data-type="${type}"${engine.homeSingletons.includes(type) && list.some(block => block.type === type) ? ' disabled' : ''}><span class="home-block-icon">${icon(icons[type])}</span><span><strong>${tr(labels[type])}</strong><small>${tr(descriptions[type])}</small></span></button>`).join('')}
       </div></details>`;
   }
+  function modes(current) {
+    return `<div class="home-mode" role="group" aria-label="${tr('Режим редактора')}">
+        ${action('edit','Компоновка','grid',`aria-pressed="${current === 'edit'}"`)}
+        ${action('preview','Предпросмотр','eye',`aria-pressed="${current === 'preview'}"`)}
+        <a href="#banners" class="button"${current === 'banners' ? ' aria-current="page"' : ''}>${icon('image')}${tr('Баннеры')}</a>
+      </div>`;
+  }
   function render(focus) {
+    clearTimeout(paintTimer);
     const target = root.querySelector('#home-editor');
     if (!target) return;
     const list = blocks();
     const current = list.find(block => block.id === selected) || list[0];
     selected = current?.id || '';
     const activeCount = list.filter(block => block.enabled).length;
-    target.innerHTML = `<div class="home-toolbar"><div class="home-mode" role="group" aria-label="${tr('Режим редактора')}">${action('edit', 'Редактирование', 'edit', `aria-pressed="${panel === 'edit'}"`)}${action('preview', 'Предпросмотр', 'eye', `aria-pressed="${panel === 'preview'}"`)}</div>${store().home ? action('reset', 'Стандартный порядок', 'refresh') : ''}</div>
+    target.innerHTML = `<div class="home-toolbar">
+      ${modes(panel)}${store().home ? action('reset', 'Стандартный порядок', 'refresh') : ''}</div>
       ${panel === 'preview' ? preview(list) : `<div class="home-workspace"><section class="home-pane" aria-labelledby="home-list-title"><header class="home-pane-header home-list-header"><div><h2 id="home-list-title" tabindex="-1">${tr('Порядок блоков')}</h2><p>${activeCount} / ${list.length} ${tr('включено')}</p></div>${addMenu(list, current)}</header>
         <p class="home-list-hint">${tr('Перетащите блок или используйте кнопки перемещения.')}</p>
         <ol class="home-block-list">${list.map((block, index) => listItem(block, index, list.length)).join('')}</ol>
         ${list.length ? '' : `<p class="home-list-hint">${tr('Главная страница пуста. Добавьте первый блок.')}</p>`}
         </section>${current ? inspector(current, list.length) : ''}</div>`}`;
-    if (panel === 'preview') {
-      const base = state.session?.storefrontBase || '';
-      visuals.apply(target.querySelector('[data-home-preview]'), base.startsWith('https://') ? base : '');
-    }
+    if (panel === 'preview') paintPreview(target.querySelector('[data-home-preview]'),list.filter(block => block.enabled));
+    else if (current) paintPreview(target.querySelector('[data-block-preview]'),[current]);
     if (focus) {
       const button = target.querySelector(focus);
       const fallback = target.querySelector('[aria-pressed="true"].home-block-select') || target.querySelector('.home-add summary');
@@ -186,7 +206,7 @@ export function createHomeEditor({ root, state, escape: e, icon, markDirty, conf
     commit(`[data-home-id="${id}"] [data-home-action="${actionName}"]`);
   }
   function focusInspector(id) {
-    if (matchMedia('(max-width: 1080px)').matches) {
+    if (matchMedia('(max-width: 979px)').matches) {
       const heading = root.querySelector('#home-inspector-title');
       heading?.focus();
       heading?.closest('.home-inspector').scrollIntoView({ block: 'nearest' });
@@ -194,6 +214,12 @@ export function createHomeEditor({ root, state, escape: e, icon, markDirty, conf
   }
   root.addEventListener('click', async event => {
     if (event.target.closest('[data-home-preview] a')) { event.preventDefault(); return; }
+    const language = event.target.closest('[data-home-language]');
+    if (language && !state.busy) {
+      locale = language.dataset.homeLanguage;
+      render('[data-home-language="' + locale + '"]');
+      return;
+    }
     const button = event.target.closest('[data-home-action]');
     if (!button || state.busy) return;
     const actionName = button.dataset.homeAction;
@@ -202,7 +228,12 @@ export function createHomeEditor({ root, state, escape: e, icon, markDirty, conf
     const index = list.findIndex(block => block.id === id);
     if (actionName === 'block-list') { root.querySelector('#home-list-title').focus(); return; }
     if (actionName === 'select') { selected = id; search = ''; render(); focusInspector(id); return; }
-    if (actionName === 'edit' || actionName === 'preview') { panel = actionName; render(`[data-home-action="${actionName}"]`); return; }
+    if (actionName === 'edit' || actionName === 'preview') {
+      panel = actionName;
+      if (state.view === 'banners') location.hash = 'merchandising';
+      else render('[data-home-action="' + actionName + '"]');
+      return;
+    }
     if (actionName === 'reset') {
       if (!await confirmMessage(t('Вернуть стандартный порядок?'), t('Пользовательские блоки и их настройки будут убраны из черновика главной.'), t('Вернуть порядок'))) return;
       delete store().home;
@@ -264,13 +295,15 @@ export function createHomeEditor({ root, state, escape: e, icon, markDirty, conf
     else block.limit = field.valueAsNumber;
     root.querySelector(`[data-home-id="${selected}"] [data-home-summary]`).textContent = sourceLabel(block);
     markDirty();
+    clearTimeout(paintTimer);
+    paintTimer = setTimeout(() => paintPreview(root.querySelector('[data-block-preview]'),[block]),220);
   });
   root.addEventListener('change', event => {
     const field = event.target;
     const key = field.dataset.homeField;
     if (!key || state.busy) return;
-    if (key === 'locale' || key === 'device') {
-      if (key === 'locale') locale = field.value; else device = field.value;
+    if (key === 'device') {
+      device = field.value;
       render(`[data-home-field="${key}"]`); return;
     }
     const index = blocks().findIndex(block => block.id === selected);
@@ -322,5 +355,5 @@ export function createHomeEditor({ root, state, escape: e, icon, markDirty, conf
     move(id, target + offset);
   });
   root.addEventListener('lostpointercapture', () => { drag = undefined; clearDrop(); });
-  return { render };
+  return { render, modes };
 }

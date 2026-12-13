@@ -1,3 +1,4 @@
+import { handleTranslation } from './server/translate.mjs';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -79,7 +80,8 @@ const server = http.createServer(async (req, res) => {
       for await (const chunk of req) { size += chunk.length; if (size > 4000000) throw new ApiError(413, 'Запрос слишком большой.'); chunks.push(chunk); }
       const request = new Request(url, { method: req.method, headers: req.headers, ...(!['GET', 'HEAD'].includes(req.method) ? { body: Buffer.concat(chunks) } : {}) });
       let response;
-      if (url.pathname === '/api/upload' && req.method === 'POST') {
+      if (url.pathname === '/api/translate') response = await handleTranslation(request);
+      else if (url.pathname === '/api/upload' && req.method === 'POST') {
         const file = await readWebP(request);
         photoStorage.create(file.name, file.bytes);
         response = json({ url: '/media/' + file.name });

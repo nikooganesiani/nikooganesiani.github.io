@@ -1,4 +1,16 @@
 (() => {
+  for (const copyButton of document.querySelectorAll('[data-copy-product-sku]')) {
+    copyButton.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(copyButton.dataset.copyProductSku);
+        window.showToast?.('ID დაკოპირდა');
+      } catch {
+        window.showToast?.('ID-ის კოპირება ვერ მოხერხდა');
+      }
+    });
+    copyButton.classList.remove('invisible');
+  }
+
   const button = document.querySelector('[data-product-share]');
   if (!button || typeof navigator.share !== 'function') return;
 

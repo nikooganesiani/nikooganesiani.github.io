@@ -63,6 +63,7 @@
     else if (name === 'search') move(['translate(0, 0)', 'translate(0, -2px)', 'translate(-2px, 0)', 'translate(0, 0)'], 700);
     else if (name === 'bag' || name === 'phone' || name === 'building' || name === 'gadget') move(['rotate(0deg)', 'rotate(-7deg)', 'rotate(7deg)', 'rotate(-4deg)', 'rotate(0deg)']);
     else if (name === 'share') parts.slice(1).forEach((part, i) => animate(part, { opacity: [1, .3, 1], transform: ['scale(1)', 'scale(1.08)', 'scale(1)'] }, 450, { delay: i * 90 }));
+    else if (name === 'copy') animate(parts[0], { transform: ['translate(0, 0)', 'translate(2px, 2px)', 'translate(0, 0)'] }, 300);
     else if (name === 'grid') parts.forEach((part, i) => animate(part, { opacity: [1, .35, 1], transform: ['translateY(0)', 'translateY(-1px)', 'translateY(0)'] }, 350, { delay: i * 60 }));
     else if (name === 'menu' || name === 'list' || name === 'rows') parts.forEach((part, i) => animate(part, { transform: ['translateX(0)', `translateX(${i % 2 ? -2 : 2}px)`, 'translateX(0)'] }, 450, { delay: i * 35 }));
     else if (name === 'sliders-horizontal') parts.forEach((part, i) => animate(part, { transform: ['translateX(0)', `translateX(${i % 2 ? -1.5 : 1.5}px)`, 'translateX(0)'] }));

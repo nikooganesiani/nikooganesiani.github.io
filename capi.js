@@ -432,7 +432,8 @@ function sendCapiEvent(eventName, customData = {}, eventId = null, userInfo = {}
   }
 
   const isPurchase = validEventName === 'Purchase';
-  const finalUser = resolveUserInfo(userInfo, isPurchase);
+  const isView = validEventName === 'PageView' || validEventName === 'ViewContent';
+  const finalUser = isView ? {} : resolveUserInfo(userInfo, isPurchase);
 
   if (isPurchase) {
     if (isDuplicatePurchaseOnClient(customData)) {
@@ -448,7 +449,7 @@ function sendCapiEvent(eventName, customData = {}, eventId = null, userInfo = {}
     const payload = {
       event_name: validEventName,
       event_id: finalEventId,
-      event_source_url: window.location.href,
+      event_source_url: isView ? window.location.href.split(/[?#]/, 1)[0] : window.location.href,
       event_time: Math.floor(Date.now() / 1000),
       fbp: ids.fbp || undefined,
       fbc: ids.fbc || undefined,
@@ -465,6 +466,7 @@ function sendCapiEvent(eventName, customData = {}, eventId = null, userInfo = {}
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
       keepalive: true,
+      referrerPolicy: 'strict-origin-when-cross-origin',
     }).catch(function (error) {
       console.warn('CAPI error:', error);
     });

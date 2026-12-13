@@ -5,10 +5,12 @@ async function buildStoreContent(data, root = process.cwd(), now = Date.now()) {
   if (fs.existsSync(path.join(root, '_data/icons.json'))) require('./build-icons.cjs').buildIcons(root);
   await import('../admin/public/store-engine.js');
   await import('../admin/public/store-visuals.js');
+  const { removeRetiredDeliveryTexts } = await import('../admin/public/delivery-texts.js');
   const visuals=globalThis.EnkaStoreVisuals;
   const engine = globalThis.EnkaStoreEngine;
   const store = data?._enkaStore ? structuredClone(data._enkaStore) : undefined;
   engine.migrateBanners(store);
+  removeRetiredDeliveryTexts(store);
   const directory = path.join(root, '_data');
   if (store) {
     const errors = engine.validate(store, data.products);

@@ -1,3 +1,4 @@
+import { checkChangedSkus, skuIndex } from './sku-index.mjs';
 import { ApiError, json, requestJson } from './service.mjs';
 import { StudioBridgeError, studioBridgeCall } from './studio-bridge.mjs';
 import { StudioRepository } from './studio-repository.mjs';
@@ -13,6 +14,11 @@ export async function handleStudioApi(request, env, identity) {
     const repository = new StudioRepository(studioBridgeCall({
       endpoint: env.STUDIO_BRIDGE_URL, secret: env.STUDIO_BRIDGE_SECRET
     }));
+    if (pathname === '/api/studio/skus' && request.method === 'GET') {
+      const revision = integer(searchParams.get('revision'));
+      if (!Number.isSafeInteger(revision) || revision < 1) throw new ApiError(422, 'Проверьте данные черновика.');
+      return json(await skuIndex(repository, revision));
+    }
     if (['/api/studio/catalog-page', '/api/studio/catalog-workspace'].includes(pathname) && request.method === 'GET') {
       const options = {
         page: integer(searchParams.get('page'), 1), limit: integer(searchParams.get('limit'), 8),
@@ -43,7 +49,9 @@ export async function handleStudioApi(request, env, identity) {
     }
     if (pathname === '/api/studio/entries' && request.method === 'PUT') {
       const { commandId, changes, message } = await requestJson(request);
-      return json(await repository.edit({ commandId, changes, message: message || 'Сохранение черновика', editor: identity }));
+      if (!Array.isArray(changes)) throw new ApiError(422, 'Проверьте данные черновика.');
+      const baseRevision = await checkChangedSkus(repository, changes, null);
+      return json(await repository.edit({ commandId, changes, baseRevision, message: message || 'Сохранение черновика', editor: identity }));
     }
     if (pathname === '/api/studio/history' && request.method === 'GET') {
       return json({ revisions: await repository.history({

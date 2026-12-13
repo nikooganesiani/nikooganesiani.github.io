@@ -1,6 +1,8 @@
 import { feed } from '../catalog-api-v2.mjs';
 import { localizedProduct, storeEngine } from '../public/model.js';
 import { publishedArticles } from '../public/blog-model.js';
+import { deliveryRates } from '../public/delivery.js';
+import { removeRetiredDeliveryTexts } from '../public/delivery-texts.js';
 import storefrontUrls from '../../scripts/storefront-urls.cjs';
 
 const languages = ['ka', 'ru', 'en'];
@@ -55,6 +57,7 @@ export function catalogFromStudio(draft, { id, revision, now = Date.now() }) {
   const document = storefrontUrls.migrateStorefrontUrls(draft);
   const store = document.store;
   if (store) storeEngine.migrateBanners(store);
+  removeRetiredDeliveryTexts(store);
   const { _enkaBlog, _enkaPublication, _enkaStore, ...catalog } = document.catalog;
   const products = store ? storeEngine.applyProducts(catalog.products, store, now) : catalog.products;
   const articles = document.blog ? publishedArticles(document.blog) : undefined;
@@ -100,7 +103,7 @@ export function storefrontDataArtifacts(catalogs, site, productIds, now = Date.n
     for (const product of publicCatalog.products) {
       if (productIds && !productIds.has(product.id)) continue;
       artifacts['/v1/products/' + encodeURIComponent(product.id) + query] = {
-        body: JSON.stringify(product), contentType: 'application/json; charset=utf-8'
+        body: JSON.stringify({ ...product, deliveryRates: deliveryRates(publicCatalog._enkaStore?.delivery, product) }), contentType: 'application/json; charset=utf-8'
       };
     }
   }

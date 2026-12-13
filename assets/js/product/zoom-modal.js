@@ -107,13 +107,15 @@ document.addEventListener('DOMContentLoaded', () => {
     document.fonts?.ready.then(measure);
   }
 
-  window.scrollToForm = function() {
+  document.getElementById('buyButton')?.addEventListener('click', event => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
     const form = document.getElementById('inlineOrderForm');
     form.scrollIntoView({ behavior: behavior(), block: 'center' });
     const target = form.dataset.available === 'true' ? document.getElementById('inlineName') : document.getElementById('productAvailability');
     target?.setAttribute('tabindex', target.matches('input') ? '0' : '-1');
     target?.focus({ preventScroll: true });
-  };
+  });
   document.querySelectorAll('.product-video-play, [data-product-video-trigger]').forEach(link => link.addEventListener('click', event => {
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     const container = document.querySelector('#productVideo [data-video-id]');

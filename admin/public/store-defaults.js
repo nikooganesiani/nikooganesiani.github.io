@@ -456,10 +456,6 @@ export default {
       "ru": "Недавно просмотренные",
       "en": "Recently viewed"
     },
-    "უფასო მიწოდება · გადახდა მიღებისას": {
-      "ru": "Бесплатная доставка · Оплата при получении",
-      "en": "Free delivery · Payment on delivery"
-    },
     "მინიმალური ფასი (₾)": {
       "ru": "Минимальная цена (₾)",
       "en": "Minimum price (₾)"
@@ -643,10 +639,6 @@ export default {
     ". დაგვირეკეთ:": {
       "ru": ". Позвоните нам:",
       "en": ". Call us:"
-    },
-    "უფასო მიწოდება მთელ საქართველოში": {
-      "ru": "Бесплатная доставка по всей Грузии",
-      "en": "Free delivery throughout Georgia"
     },
     "შეუკვეთეთ მარტივად": {
       "ru": "Заказать просто",
@@ -936,10 +928,6 @@ export default {
       "ru": "Свяжитесь с нами для получения дополнительной информации.",
       "en": "Contact us for more information."
     },
-    "მიწოდება უფასოა საქართველოს მასშტაბით. მისამართსა და მიწოდების დეტალებს ოპერატორი შეგითანხმებთ. თანხას გადაიხდით ნივთის მიღებისას.": {
-      "ru": "Бесплатная доставка по всей Грузии. Оператор согласует с вами адрес и детали доставки. Оплата при получении товара.",
-      "en": "Free delivery throughout Georgia. Our operator will confirm your address and delivery details. Pay when you receive your item."
-    },
     "ფასი და ხელმისაწვდომობა ახლდება…": {
       "ru": "Обновляем цену и наличие…",
       "en": "Updating price and availability…"
@@ -1072,10 +1060,6 @@ export default {
       "ru": "Интернет-магазин — ENKA Shop",
       "en": "Online store — ENKA Shop"
     },
-    "ტექნიკა, ხელსაწყოები და სხვა ნივთები სახლისთვის და ყოველდღიური საჭიროებებისთვის. ENKA Shop-ში მიწოდება უფასოა მთელ საქართველოში. გადაიხადეთ მიღებისას.": {
-      "ru": "Техника, инструменты и другие товары для дома и на каждый день. ENKA Shop доставляет бесплатно по всей Грузии. Оплата при получении.",
-      "en": "Shop appliances, tools and other everyday essentials at ENKA Shop. Free delivery across Georgia and payment on delivery."
-    },
     "სპეციალური შეთავაზებები": {
       "ru": "Специальные предложения",
       "en": "Special offers"
@@ -1123,10 +1107,6 @@ export default {
     "კატალოგი — ENKA Shop": {
       "ru": "Каталог — ENKA Shop",
       "en": "Catalog — ENKA Shop"
-    },
-    "ENKA Shop-ის კატალოგში ნახავთ ტექნიკას, ხელსაწყოებს, აქსესუარებსა და სხვა ნივთებს. გაფილტრეთ კატეგორიით და ფასით. მიწოდება უფასოა მთელ საქართველოში.": {
-      "ru": "В каталоге ENKA Shop есть техника, инструменты, аксессуары и другие товары. Фильтруйте по категории и цене. Доставка по Грузии бесплатная.",
-      "en": "Explore appliances, tools, accessories and more at ENKA Shop. Filter by category and price, with free delivery across Georgia."
     },
     "ENKA Shop — მთავარი": {
       "ru": "ENKA Shop — Главная",
@@ -1268,10 +1248,6 @@ export default {
       "ru": "Что можно заказать в ENKA",
       "en": "What you can find at ENKA"
     },
-    "შეკვეთას მოგიტანთ კურიერი. მიწოდება უფასოა მთელ საქართველოში.": {
-      "ru": "Курьер привезет вам заказ. Доставка бесплатная по всей Грузии.",
-      "en": "The courier will bring the order to you. Delivery is free throughout Georgia."
-    },
     "მიწოდების პირობები": {
       "ru": "Условия доставки",
       "en": "Terms of delivery"
@@ -1299,10 +1275,6 @@ export default {
     "ჩვენ შესახებ — ENKA Shop": {
       "ru": "О нас — ENKA Shop",
       "en": "About us — ENKA Shop"
-    },
-    "გაიცანით ENKA Shop — ონლაინ მაღაზია საქართველოში, სადაც დაგხვდებათ ტექნიკა და სხვა ყოველდღიური ნივთები. უფასო მიწოდება და გადახდა მიღებისას.": {
-      "ru": "ENKA Shop — интернет-магазин техники и других товаров на каждый день в Грузии. Бесплатная доставка и оплата при получении.",
-      "en": "Meet ENKA Shop, an online store for appliances and other everyday products in Georgia. Free delivery and payment on delivery."
     },
     "საინფორმაციო გვერდები": {
       "ru": "Информационные страницы",
@@ -1359,10 +1331,6 @@ export default {
     "ვმუშაობთ ონლაინ": {
       "ru": "Мы работаем онлайн",
       "en": "We work online"
-    },
-    "ფიზიკური მაღაზია არ გვაქვს. იურიდიულ მისამართზე მომხმარებელთა მიღება და შეკვეთის გატანა არ ხდება. პროდუქტი უფასო საკურიერო მომსახურებით მოგეწოდებათ.": {
-      "ru": "У нас нет физического магазина. По юридическому адресу не принимаются клиенты и не вывозятся заказы. Товар будет доставлен бесплатной курьерской службой.",
-      "en": "We do not have a physical store. At the legal address, customers are not accepted and orders are not taken out. The product will be delivered by free courier service."
     },
     "მიმართვისას რა დაგვჭირდება?": {
       "ru": "Что нам нужно при подаче заявления?",
@@ -1504,6 +1472,10 @@ export default {
       "ru": "регионы",
       "en": "regions"
     },
+    "რეგიონი": {
+      "ru": "Регион",
+      "en": "Region"
+    },
     "1–3 სამუშაო დღე": {
       "ru": "1-3 рабочих дня",
       "en": "1-3 working days"
@@ -1568,10 +1540,6 @@ export default {
       "ru": "Могу ли я забрать товар на месте?",
       "en": "Can I pick up the product locally?"
     },
-    "ვმუშაობთ ონლაინ და ფიზიკური მაღაზია არ გვაქვს. შეკვეთებს უფასო საკურიერო მომსახურებით ვაწვდით.": {
-      "ru": "Мы работаем онлайн и не имеем физического магазина. Мы доставляем заказы бесплатной курьерской службой.",
-      "en": "We work online and do not have a physical store. We deliver orders with free courier service."
-    },
     "რა ვქნა, თუ ამანათი დაზიანებულია ან სხვა ნივთი მივიღე?": {
       "ru": "Что делать, если посылка повреждена или я получил другой товар?",
       "en": "What should I do if the package is damaged or I received a different item?"
@@ -1591,10 +1559,6 @@ export default {
     "გადახდა და მიწოდება — ENKA Shop": {
       "ru": "Оплата и доставка — ENKA Shop",
       "en": "Payment and Shipping — ENKA Shop"
-    },
-    "ENKA Shop-ის უფასო მიწოდება მთელ საქართველოში. თბილისში 1–2, რეგიონებში 1–3 სამუშაო დღე. ადგილზე გადახდა ნაღდი ფულით ან ბარათით და შეკვეთის სტატუსის შემოწმება.": {
-      "ru": "Бесплатная доставка ENKA Shop по всей Грузии. 1-2 рабочих дня в Тбилиси, 1-3 рабочих дня в регионах. Оплата на месте наличными или картой и проверка статуса заказа.",
-      "en": "Free delivery of ENKA Shop throughout Georgia. 1-2 working days in Tbilisi, 1-3 working days in the regions. On-site payment by cash or card and order status check."
     },
     "კონფიდენციალურობის პოლიტიკა – ENKA Shop": {
       "ru": "Политика конфиденциальности — ENKA Shop",
@@ -3092,10 +3056,6 @@ export default {
       "ru": "Интернет-магазин",
       "en": "Online store"
     },
-    "ENKA Shop ონლაინ მაღაზიაა საქართველოში. შეარჩიეთ ტექნიკა და სხვა ყოველდღიური ნივთები. მიწოდება უფასოა, გადაიხდით მიღებისას.": {
-      "ru": "ENKA Shop — интернет-магазин в Грузии. Техника и другие товары на каждый день с бесплатной доставкой и оплатой при получении.",
-      "en": "ENKA Shop is an online store in Georgia. Shop appliances and other everyday essentials with free delivery and payment on delivery."
-    },
     "შესაძლოა, ასეთი გვერდი არ არსებობს ან ბმული აღარ მოქმედებს. დაგეხმარებით სასურველი პროდუქტის პოვნაში.": {
       "ru": "Возможно, страница не существует или ссылка устарела. Поможем найти нужный товар.",
       "en": "This page may not exist or the link may be outdated. We can help you find the product you’re looking for."
@@ -3104,9 +3064,77 @@ export default {
       "ru": "Поможем найти нужный товар.",
       "en": "We can help you find the product you’re looking for."
     },
-    "ENKA Shop. უფასო მიწოდება საქართველოში და გადახდა მიღებისას.": {
-      "ru": "ENKA Shop. Бесплатная доставка по Грузии и оплата при получении.",
-      "en": "ENKA Shop. Free delivery across Georgia and payment on delivery."
+    "სოფლები და მაღალმთიანი დასახლებები": {
+      "ru": "Сёла и высокогорье",
+      "en": "Villages and highlands"
+    },
+    "სოფლები": {
+      "ru": "Сёла",
+      "en": "Villages"
+    },
+    "სოფელი": {
+      "ru": "Село",
+      "en": "Village"
+    },
+    "მიწოდება საქართველოს მასშტაბით. გადახდა მიღებისას.": {
+      "ru": "Доставка по Грузии. Оплата при получении.",
+      "en": "Delivery across Georgia. Pay on delivery."
+    },
+    "ENKA Shop ონლაინ მაღაზიაა საქართველოში. შეარჩიეთ ტექნიკა და სხვა ყოველდღიური ნივთები. გადაიხდით მიღებისას.": {
+      "ru": "ENKA Shop — интернет-магазин в Грузии. Выбирайте технику и товары на каждый день. Оплата при получении.",
+      "en": "ENKA Shop is an online store in Georgia. Shop appliances and everyday essentials. Pay on delivery."
+    },
+    "ტექნიკა, ხელსაწყოები და სხვა ნივთები სახლისთვის და ყოველდღიური საჭიროებებისთვის. ENKA Shop-ში გადაიხადეთ მიღებისას.": {
+      "ru": "Техника, инструменты и другие товары для дома и на каждый день. Оплата в ENKA Shop при получении.",
+      "en": "Appliances, tools and other home and everyday essentials. Pay on delivery at ENKA Shop."
+    },
+    "ENKA Shop-ის კატალოგში ნახავთ ტექნიკას, ხელსაწყოებს, აქსესუარებსა და სხვა ნივთებს. გაფილტრეთ კატეგორიით და ფასით.": {
+      "ru": "Техника, инструменты, аксессуары и другие товары в каталоге ENKA Shop. Фильтруйте по категории и цене.",
+      "en": "Explore appliances, tools, accessories and more at ENKA Shop. Filter by category and price."
+    },
+    "გაიცანით ENKA Shop — ონლაინ მაღაზია საქართველოში, სადაც დაგხვდებათ ტექნიკა და სხვა ყოველდღიური ნივთები. გადაიხადეთ მიღებისას.": {
+      "ru": "ENKA Shop — интернет-магазин техники и других товаров на каждый день в Грузии. Оплата при получении.",
+      "en": "Meet ENKA Shop, an online store for appliances and everyday essentials in Georgia. Pay on delivery."
+    },
+    "შეკვეთას კურიერი მოგიტანთ. მიწოდების საფასური დამოკიდებულია პროდუქტსა და მისამართზე.": {
+      "ru": "Заказ привезёт курьер. Стоимость доставки зависит от товара и адреса.",
+      "en": "A courier will bring your order. Delivery costs depend on the product and address."
+    },
+    "ფიზიკური მაღაზია არ გვაქვს. იურიდიულ მისამართზე მომხმარებელთა მიღება და შეკვეთის გატანა არ ხდება. შეკვეთებს კურიერი მოგიტანთ.": {
+      "ru": "Мы работаем онлайн с курьерской доставкой. Приём покупателей и выдача заказов по юридическому адресу не предусмотрены.",
+      "en": "We operate online with courier delivery. Our registered address has no customer service or pickup."
+    },
+    "ვმუშაობთ ონლაინ და ფიზიკური მაღაზია არ გვაქვს. შეკვეთებს კურიერი მოგიტანთ.": {
+      "ru": "Мы работаем онлайн с курьерской доставкой.",
+      "en": "We operate online with courier delivery."
+    },
+    "მიწოდების საფასური დამოკიდებულია პროდუქტსა და მისამართზე. პროდუქტის გვერდზე ნახავთ ფასს თითოეული ზონისთვის. ოპერატორი დაგიდასტურებთ ზუსტ თანხას. თბილისში მიწოდებას ჩვეულებრივ 1–2 სამუშაო დღე სჭირდება, რეგიონებში — 1–3.": {
+      "ru": "Стоимость доставки зависит от товара и адреса. Тарифы по зонам указаны на странице товара. Точную сумму подтвердит оператор. Обычные сроки — 1–2 рабочих дня в Тбилиси и 1–3 в регионах.",
+      "en": "Delivery costs depend on the product and address. Each product page lists rates by zone. Our team will confirm the exact fee. Delivery usually takes 1–2 business days in Tbilisi and 1–3 in the regions."
+    },
+    "მიწოდების საფასური დამოკიდებულია პროდუქტსა და მისამართზე. თანხას იხდით მიღებისას, ლარში, ნაღდი ფულით ან ბარათით. ბარათით გადახდის სურვილი ოპერატორს წინასწარ უთხარით.": {
+      "ru": "Стоимость доставки зависит от товара и адреса. Оплата при получении в лари, наличными или картой. Сообщите оператору заранее, если хотите оплатить картой.",
+      "en": "Delivery costs depend on the product and address. Pay in lari on delivery by cash or card. Tell our team in advance if you want to pay by card."
+    },
+    "ENKA Shop-ის მიწოდების პირობები საქართველოში. იხილეთ მიწოდების ვადები, საფასური, გადახდის და შეკვეთის შემოწმების დეტალები.": {
+      "ru": "Условия доставки ENKA Shop по Грузии. Сроки, стоимость, оплата и отслеживание заказа.",
+      "en": "ENKA Shop delivery throughout Georgia. See delivery times, fees, payment and order tracking."
+    },
+    "პროდუქტის მიხედვით": {
+      "ru": "Зависит от товара",
+      "en": "Varies by product"
+    },
+    "ფასი ზონების მიხედვით პროდუქტის გვერდზეა. ზუსტ თანხას ოპერატორი შეგითანხმებთ.": {
+      "ru": "Тарифы по зонам указаны на странице товара. Точную сумму согласует оператор.",
+      "en": "Each product page lists rates by zone. Our team will confirm the exact fee."
+    },
+    "სავარაუდო მიწოდების ვადა მდებარეობის მიხედვით": {
+      "ru": "Примерные сроки доставки по зонам",
+      "en": "Estimated delivery times by zone"
+    },
+    "ოპერატორთან შეთანხმებით": {
+      "ru": "По согласованию с оператором",
+      "en": "Confirmed by our team"
     }
   },
   "company": {

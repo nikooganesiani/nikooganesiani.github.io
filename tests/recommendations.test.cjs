@@ -183,17 +183,18 @@ test('Retention, deduplication and reset bound the behavioral profile', () => {
   assert.equal(b.api.snapshot().hidden.length, 0);
 });
 
-test('The existing privacy notice keeps personalization and advertising independently selectable', () => {
-  for (const [button, expected] of [['cookie-decline-btn', [false, false]], ['cookie-personalize-btn', [false, true]], ['cookie-accept-btn', [true, true]]]) {
-    let analytics = null; let personalization = null;
+test('The cookie banner saves marketing consent independently of recommendations', () => {
+  for (const [button, allowMarketing] of [['cookie-save-btn', false], ['cookie-save-btn', true], ['cookie-accept-btn', true]]) {
+    let analytics = null;
     const clicks = new Map();
     const listeners = new Map();
-    const banner = { hidden: true, contains: () => false };
+    const banner = { hidden: true, contains: () => false, addEventListener() {} };
     const settings = { hidden: true };
+    const marketing = { checked: false };
     const settingsAttributes = new Map();
     const window = {
       enkaPrivacy: { getChoice: () => analytics, setChoice(value) { analytics = value; listeners.get('enka:privacy-change')?.(); } },
-      enkaPersonalization: { getChoice: () => personalization, setChoice(value, age) { assert.equal(age, value); personalization = value; listeners.get('enka:personalization-choice')?.(); } },
+      enkaPersonalization: { getChoice: () => null, setChoice() { assert.fail('The banner must not change recommendation settings'); } },
       addEventListener(name, callback) { listeners.set(name, callback); }
     };
     vm.runInNewContext(fs.readFileSync(require.resolve('../assets/js/global/cookie-banner.js'), 'utf8'), { window,
@@ -202,6 +203,7 @@ test('The existing privacy notice keeps personalization and advertising independ
         getElementById(id) {
           if (id === 'cookie-banner') return banner;
           if (id === 'cookie-settings') return settings;
+          if (id === 'cookie-marketing') return marketing;
           return {
             addEventListener(name, callback) { if (name === 'click') clicks.set(id, callback); },
             setAttribute(name, value) { settingsAttributes.set(name, value); }
@@ -213,13 +215,19 @@ test('The existing privacy notice keeps personalization and advertising independ
     clicks.get('cookie-settings-btn')();
     assert.equal(settings.hidden, false);
     assert.equal(settingsAttributes.get('aria-expanded'), 'true');
-    assert.deepEqual([analytics, personalization], [null, null], 'Opening settings does not grant consent');
+    assert.equal(marketing.checked, false);
+    assert.equal(analytics, null, 'Opening settings does not grant consent');
+    marketing.checked = true;
     clicks.get('cookie-settings-btn')();
     assert.equal(settings.hidden, true);
     assert.equal(settingsAttributes.get('aria-expanded'), 'false');
-    clicks.get('cookie-settings-btn')();
+    if (button === 'cookie-save-btn') {
+      clicks.get('cookie-settings-btn')();
+      assert.equal(marketing.checked, false, 'An unsaved change does not carry over');
+      marketing.checked = allowMarketing;
+    }
     clicks.get(button)();
-    assert.deepEqual([analytics, personalization], expected);
+    assert.equal(analytics, allowMarketing);
     assert.equal(banner.hidden, true);
   }
 });

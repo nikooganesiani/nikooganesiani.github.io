@@ -1,3 +1,4 @@
+import { checkChangedSkus } from './sku-index.mjs';
 import { clone, detachProductReferences, LOCALES, storeEngine, validateDocument } from '../public/model.js';
 import { applyBlogWorkspaceChanges, applyCatalogWorkspaceSettings } from '../public/catalog-workspace.js';
 import { validateBlog } from '../public/blog-model.js';
@@ -81,7 +82,9 @@ export async function saveCatalogWorkspace(repository, body, editor) {
   }
 
   const { catalog, translations } = document;
-  const errors = validateDocument({ catalog, translations, attributes: document.attributes }, false, { legacyLimits: false, allowEmpty: !removingScope || scope.hasOtherProduct });
+  const errors = validateDocument({ catalog, translations, attributes: document.attributes }, false, {
+    legacyLimits: false, allowEmpty: !removingScope || scope.hasOtherProduct, delivery: document.store?.delivery
+  });
   if (settings?.company || settings?.strings) errors.push(...storeEngine.storeTextErrors(document.store));
   if (articles?.length) errors.push(...validateBlog(document.blog));
   if (!errors.length && Array.isArray(document.store?.categories)) {
@@ -96,6 +99,7 @@ export async function saveCatalogWorkspace(repository, body, editor) {
   }
   if (errors.length) throw new ApiError(422, 'Проверьте данные черновика.', errors);
   const changes = await changesFromStudioDocument(document, entries);
+  await checkChangedSkus(repository, changes, expectedRevision, scope.entries);
   const positions = new Map(created.map((item, index) => [item.id, scope.firstPosition - (created.length - index) * 1024]));
   for (const change of changes) if (change.kind === 'product' && positions.has(change.key)) change.position = positions.get(change.key);
   if (!changes.length) return { revision: expectedRevision };

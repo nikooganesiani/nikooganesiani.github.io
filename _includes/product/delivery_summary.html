@@ -1,0 +1,10 @@
+{%- assign minimum = page.delivery_summary.minimum | default: 0 -%}
+{%- if page.delivery_summary.from -%}
+  {%- case page.storefront_locale -%}
+    {%- when 'ru' -%}от {{ minimum }} ₾
+    {%- when 'en' -%}from {{ minimum }} ₾
+    {%- else -%}{{ minimum }}₾-დან
+  {%- endcase -%}
+{%- else -%}
+  {%- include product/delivery_rate.html rate=minimum -%}
+{%- endif -%}

@@ -1,5 +1,7 @@
+import { previewFlags } from './preview.js';
+import { showBlog } from './preview.js';
 import { getLocale, t } from './studio-i18n.js';
-import { articleMatches, blogAuthor, blogImage, blogLocales, blogPath, blockTypes, brandKey, emptyEdition, escapeBlog as e, newArticle, renderBlogBlocks, validSlug } from './blog-model.js';
+import { articleMatches, blogImage, blogLocales, blogPath, blockTypes, brandKey, emptyEdition, escapeBlog as e, newArticle, validSlug } from './blog-model.js';
 
 const statuses = { draft: 'Черновик', published: 'Для сайта', archived: 'В архиве' };
 const panels = { content: 'Текст', placements: 'Размещение', settings: 'Настройки', preview: 'Предпросмотр' };
@@ -18,7 +20,7 @@ const statusBadge = status => `<span class="blog-status" data-status="${status}"
 const dateLabel = date => date ? new Intl.DateTimeFormat(getLocale(), { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(date + 'T00:00:00Z')) : '';
 const contains = (values, query) => values.join(' ').toLowerCase().includes(query.trim().toLowerCase());
 
-export function createBlogEditor({ state, markDirty, toast, confirmMessage, studioMedia, icon, loadPlacementCatalog }) {
+export function createBlogEditor({ state, markDirty, toast, confirmMessage, studioMedia, icon, translateTexts, loadPlacementCatalog }) {
   const root = document.querySelector('#blog-view');
   const button = (label, attr, style = 'secondary', name = '') =>
     `<button type="button" class="button ${style}" ${attr}>${name ? icon(name) : ''}${l(label)}</button>`;
@@ -39,7 +41,7 @@ export function createBlogEditor({ state, markDirty, toast, confirmMessage, stud
   let matchLimit = pageSize;
   let matchOpen = false;
   let previewKind = 'article';
-  let previewSize = 'desktop';
+  let previewSize = matchMedia('(max-width: 760px)').matches ? 'mobile' : 'desktop';
   let removedBlock;
   let editorFocus;
   let targetOptions;
@@ -62,7 +64,7 @@ export function createBlogEditor({ state, markDirty, toast, confirmMessage, stud
 
   function render() {
     root.hidden = state.view !== 'blog';
-    if (root.hidden) return;
+    if (root.hidden) { root.querySelector('.preview-stage')?.remove(); return; }
     const [, id = ''] = location.hash.slice(1).split('/');
     const changedArticle = id !== selected;
     if (changedArticle) {
@@ -80,6 +82,7 @@ export function createBlogEditor({ state, markDirty, toast, confirmMessage, stud
     root.innerHTML = article ? renderArticle(article) : renderLibrary();
     if (article && changedArticle) window.scrollTo(0, 0);
     if (!article) renderList();
+    else if (panel === 'preview') showBlog(root.querySelector('[data-blog-viewport]'), article, locale, previewSize, state, previewKind);
     if (editorFocus) {
       const focus = article ? root.querySelector(editorFocus === 'title' ? '[data-blog-edition="title"]' : '[data-blog-title]') :
         root.querySelector(`[data-blog-open="${CSS.escape(editorFocus)}"]`) || root.querySelector('[data-blog-action="new"]');
@@ -164,7 +167,7 @@ export function createBlogEditor({ state, markDirty, toast, confirmMessage, stud
       <section class="blog-surface blog-compose">
         <div class="blog-compose-top">${languages(article)}
           <button type="button" class="blog-inline-button blog-cover-jump" data-blog-action="jump-cover">${icon('image')}${l('Обложка')}</button>
-          ${locale === 'ka' ? '' : `<label class="blog-check"><input type="checkbox" data-blog-edition="enabled"${value.enabled ? ' checked' : ''}>${l('Опубликовать эту языковую версию')}</label>`}
+          ${locale === 'ka' ? '' : `<button class="blog-inline-button" type="button" data-blog-action="translate">${icon('sparkles')}${l('Автоперевод')}</button><label class="blog-check"><input type="checkbox" data-blog-edition="enabled"${value.enabled ? ' checked' : ''}>${l('Опубликовать эту языковую версию')}</label>`}
         </div>
         <div class="blog-manuscript">
           <label class="blog-title-field"><span class="sr-only">${l('Заголовок статьи')}</span><textarea rows="1" data-blog-edition="title"
@@ -333,31 +336,18 @@ export function createBlogEditor({ state, markDirty, toast, confirmMessage, stud
   }
 
   function preview(article) {
-    const value = edition();
-    const title = e(value.title || t('Заголовок статьи'));
-    const summary = e(value.summary);
-    const date = article.date ? `<time datetime="${e(article.date)}">${e(dateLabel(article.date))}</time>` : '';
     return `<div class="blog-preview">
-      <div class="blog-preview-tools">${languages(article)}
+      <div class="blog-preview-tools">${previewFlags(locale,"data-blog-locale")}
         <div class="blog-segmented" role="group" aria-label="${l('Вид предпросмотра')}">
           <button type="button" data-blog-preview-kind="article" aria-pressed="${previewKind === 'article'}">${l('Статья')}</button>
           <button type="button" data-blog-preview-kind="card" aria-pressed="${previewKind === 'card'}">${l('Карточка')}</button>
         </div>
-        ${previewKind === 'article' ? `<div class="blog-segmented" role="group" aria-label="${l('Ширина экрана')}">
+        <div class="blog-segmented" role="group" aria-label="${l('Ширина экрана')}">
           <button type="button" data-blog-preview-size="desktop" aria-pressed="${previewSize === 'desktop'}">${l('Компьютер')}</button>
           <button type="button" data-blog-preview-size="mobile" aria-pressed="${previewSize === 'mobile'}">${l('Телефон')}</button>
-        </div>` : ''}
+        </div>
       </div>
-      ${previewKind === 'card' ? `<div class="blog-reading-card"><article class="blog-card${blogImage(article.cover) ? '' : ' blog-card--text'}" lang="${locale}">
-        <div class="blog-card-sample">${blogImage(article.cover) ? `<div class="blog-card-media">${cover(article, 'blog-card-cover')}</div>` : ''}
-          <div class="blog-card-copy">${date}<h2>${title}</h2><p>${summary}</p></div></div></article></div>`
-        : `<article class="blog-reading-preview blog-surface" data-size="${previewSize}" lang="${locale}">
-          <header class="blog-article-hero${blogImage(article.cover) ? ' blog-article-hero--cover' : ''}">
-            <div class="blog-article-header"><h1>${title}</h1><p class="blog-article-lead">${summary}</p>
-              <div class="blog-article-meta"><span>${e(blogAuthor(article.author))}</span>${date}</div></div>
-            ${blogImage(article.cover) ? cover(article, 'blog-article-cover', value.coverAlt) : ''}
-          </header>
-          <div class="blog-article-body">${renderBlogBlocks(value.blocks)}</div></article>`}
+      <div class="preview-paper" data-blog-viewport></div>
     </div>`;
   }
 
@@ -539,6 +529,35 @@ export function createBlogEditor({ state, markDirty, toast, confirmMessage, stud
         target.hidden = true;
         toast(t('Миниатюры готовы. Сохраните черновик.'));
       } catch { /* The upload status already shows the error. */ }
+      return;
+    }
+    if (action === 'translate' && locale !== 'ka' && article) {
+      const language = locale;
+      const draft = structuredClone(article.editions.ka);
+      const previous = edition();
+      if ((previous.blocks.length || Object.values(previous).some(v => typeof v === 'string' && v.trim())) &&
+          !await confirmMessage(t('Заменить перевод?'), t('Заменить эту языковую версию переводом с грузинского? После проверки включите её для публикации.'), t('Перевести'))) return;
+      const fields = [];
+      function collect(object, key, max) {
+        if (object[key]?.trim()) fields.push({ object, key, max });
+      }
+      for (const [key, max] of Object.entries({ title:200, summary:500, seoTitle:200, seoDescription:500, coverAlt:300 })) collect(draft,key,max);
+      for (const block of draft.blocks) {
+        collect(block, 'text', 12000);
+        if (block.type === 'image') collect(block, 'alt', 300);
+      }
+      const values = await translateTexts(language, fields.map(({ object,key }) => object[key]));
+      if (!values || article !== current() || language !== locale) return;
+      if (values.some(value => !value)) { toast(t('Для новых текстов подключите Workers AI в настройках Studio.'), true); return; }
+      if (fields.some(({ max }, i) => values[i].length > max)) { toast(t('Слишком много текста для перевода.'), true); return; }
+      fields.forEach(({ object,key }, i) => object[key] = values[i]);
+      draft.enabled = false;
+      article.editions[language] = draft;
+      removedBlock = undefined;
+      markDirty();
+      render();
+      root.querySelector('[data-blog-edition="title"]').focus();
+      toast(t('Перевод готов. Проверьте текст.'));
       return;
     }
     if (action === 'jump-cover') {

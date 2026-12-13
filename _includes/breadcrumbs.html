@@ -15,5 +15,9 @@
       {% include breadcrumb-item.html label=include.current_label current=true position=2 %}
     {% endif %}
   </ol>
-  {% if include.sku %}<span class="notranslate hidden shrink-0 gap-1 whitespace-nowrap text-[length:11px] text-muted max-[640px]:inline-flex" data-product-sku dir="ltr" translate="no" aria-label="ID {{ include.sku | escape }}"><span>ID</span><span class="tabular-nums select-all">{{ include.sku | escape }}</span></span>{% endif %}
+  {% if include.sku %}
+    <div class="hidden shrink-0 max-[640px]:inline-flex">
+      {% include product/sku.html sku=include.sku %}
+    </div>
+  {% endif %}
 </nav>

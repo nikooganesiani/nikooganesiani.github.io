@@ -4,14 +4,14 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-function browser({ initial = {}, blocked = false } = {}) {
+function browser({ initial = {}, blocked = false, url = 'https://enkashop.ge/', product } = {}) {
   const store = new Map(Object.entries(initial));
   const cookies = new Map();
   const requests = [];
   const listeners = new Map();
   let now = Date.now();
-  const fetch = async (url, options) => { requests.push({ url, body: JSON.parse(options.body) }); return new Response('{}'); };
-  const location = { hostname: 'enkaelectronics.com.ge', protocol: 'https:', pathname: '/', search: '', href: 'https://enkaelectronics.com.ge/' };
+  const fetch = async (url, options) => { requests.push({ url, keepalive: options.keepalive, body: JSON.parse(options.body) }); return new Response('{}'); };
+  const location = new URL(url);
   const window = {
     location,
     fetch,
@@ -31,7 +31,7 @@ function browser({ initial = {}, blocked = false } = {}) {
     document: {
       get cookie() { return [...cookies].map(([key, value]) => key + '=' + value).join('; '); },
       set cookie(value) { const [key, data] = value.split(';')[0].split('='); if (value.includes('Max-Age=0;')) cookies.delete(key); else cookies.set(key, data); },
-      referrer: '', getElementById(id) { return id === 'productData' ? { dataset: { id: 'x', name: 'Example', price: '89' } } : { style: {}, textContent: '' }; }
+      referrer: '', getElementById(id) { return id === 'productData' && product ? { dataset: product } : null; }
     },
     console: { warn() {}, error() {}, info() {} }, setTimeout: () => 0, clearTimeout() {}
   });
@@ -114,13 +114,44 @@ test('Blocked storage keeps a choice in memory and never interferes with ordinar
 });
 
 test('A first product view waits for consent and is recorded only once after opting in', () => {
-  const b = browser();
-  b.run('assets/js/product/tracking.js');
+  const b = browser({ product: { id: 'x', sku: 'internal', name: 'Example', price: '89' } });
+  b.run('assets/js/global/meta-views.js');
   assert.equal(b.requests.length, 0);
   b.window.enkaPrivacy.setChoice(true);
   assert.deepEqual(b.requests.map(request => request.body.event_name), ['PageView', 'ViewContent']);
+  assert.deepEqual(b.requests[1].body.custom_data.content_ids, ['x']);
   assert.equal(b.requests[1].body.custom_data.value, 89);
   b.window.enkaPrivacy.setChoice(false);
   b.window.enkaPrivacy.setChoice(true);
   assert.equal(b.requests.length, 2);
+});
+
+test('Non-product landings measure short visits and reloads only with consent', () => {
+  const script = 'assets/js/global/meta-views.js';
+  const home = browser({ url: 'https://enkashop.ge/?fbclid=ad_click&orderstatus=private#section' });
+  home.run(script);
+  assert.equal(home.requests.length, 0);
+  home.window.enkaPrivacy.setChoice(false);
+  assert.equal(home.requests.length, 0);
+  home.window.enkaPrivacy.setChoice(true);
+  assert.equal(home.requests.length, 1);
+  assert.equal(home.requests[0].keepalive, true);
+  assert.match(home.requests[0].body.fbc, /^fb\.1\.\d+\.ad_click$/);
+  assert.equal(home.requests[0].body.event_source_url, 'https://enkashop.ge/');
+
+  const initial = Object.fromEntries(home.store);
+  initial._capi_last_user = JSON.stringify({ name: 'Test', phone: '+995555123456', email: 'test@example.com' });
+  const url = 'https://enkashop.ge/en/category/example/?q=private';
+  const first = browser({ initial, url });
+  const reload = browser({ initial, url });
+  for (const page of [first, reload]) {
+    page.run(script);
+    page.window.dispatchEvent({ type: 'enka:privacy-change' });
+    assert.deepEqual(page.requests.map(request => request.body.event_name), ['PageView']);
+    const { body } = page.requests[0];
+    assert.equal(body.event_source_url, 'https://enkashop.ge/en/category/example/');
+    assert.equal(body.fbc, home.requests[0].body.fbc);
+    for (const field of ['name', 'phone', 'email']) assert.ok(!(field in body));
+  }
+  assert.notEqual(first.requests[0].body.event_id, reload.requests[0].body.event_id);
 });

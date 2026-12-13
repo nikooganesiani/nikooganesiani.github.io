@@ -1,9 +1,11 @@
 {% assign order_action = 'inline-flex min-h-12 w-full items-center justify-center gap-2 bg-brand px-4 py-3 text-sm font-semibold text-white no-underline cursor-pointer hover:bg-brand-dark motion-safe:transition-colors disabled:cursor-default disabled:bg-surface disabled:text-muted' %}
 {% assign order_field = 'h-12 rounded-full border-2 border-accent/80 bg-surface text-[length:15px] text-ink hover:border-accent focus-within:border-accent focus-within:shadow-[0_2px_9px_color-mix(in_srgb,var(--color-accent)_26%,transparent)] max-[768px]:text-base' %}
+{% assign purchase_info_row = 'flex items-center gap-3 text-sm leading-5' %}
+{% assign purchase_info_icon = 'inline-flex size-7 shrink-0 items-center justify-center rounded-control bg-surface text-accent' %}
 {% assign company = site.data.studio.company | default: site.data.info.company %}
 {% assign order_phone = company.phone | default: site.data.info.company.phone %}
 {% assign order_phone_link = company.phone_link | default: site.data.info.company.phone_link %}
-<div id="productData" hidden data-id="{{ page.product_id | escape }}" data-sku="{{ page.sku | escape }}" data-name="{{ product_name | escape }}" data-price="{{ product_price }}" data-old-price="{{ page.oldPrice | escape }}" data-stock="{{ product_stock | escape }}" data-cat="{{ first_cat | escape }}" data-subcat="{{ first_sub | escape }}" data-image="{{ first_product_img | escape }}"{% if page.offer_id %} data-offer-id="{{ page.offer_id | escape }}"{% endif %}></div>
+<div id="productData" hidden data-id="{{ page.product_id | escape }}" data-sku="{{ page.sku | escape }}" data-name="{{ product_name | escape }}" data-price="{{ product_price }}" data-old-price="{{ page.oldPrice | escape }}" data-stock="{{ product_stock | escape }}" data-cat="{{ first_cat | escape }}" data-subcat="{{ first_sub | escape }}" data-image="{{ first_product_img | escape }}"{% if page.offer_id %} data-offer-id="{{ page.offer_id | escape }}"{% endif %}{% if page.delivery_rates %} data-delivery-rates="{{ page.delivery_rates | jsonify | escape }}"{% endif %}></div>
 <div class="[grid-area:purchase] min-w-0 pt-5 min-[1200px]:pt-0 min-[1200px]:[@media(min-height:700px)]:sticky top-[calc(var(--site-header-height,_80px)_+_16px)] max-[768px]:pt-0 print:static">
   <div data-product-offer class="rounded-(--radius-panel) border-2 border-dashed border-accent bg-canvas p-4">
   <div data-product-price-summary class="flex items-center flex-wrap gap-x-2.5 gap-y-1.5">
@@ -11,8 +13,13 @@
     <del class="text-[length:16px] text-muted tabular-nums decoration-1" data-product-old-price {% unless product_old_price > product_price and product_price > 0 %}hidden{% endunless %}>{{ page.oldPrice | remove: '₾' | escape }} ₾</del>
     <span class="rounded-full bg-[#bd263b] px-1.5 py-0.5 text-xs font-semibold leading-5 text-white tabular-nums" id="saleBadge" {% unless product_old_price > product_price and product_price > 0 %}hidden{% endunless %}>{% if product_old_price > product_price and product_price > 0 %}-{{ product_old_price | minus: product_price | times: 100.0 | divided_by: product_old_price | round }}%{% endif %}</span>
   </div>
-  <a href="/info/delivery" data-product-offer-delivery class="flex items-center gap-3 mt-3 text-ink text-[length:13px] leading-5 no-underline group"><span class="inline-flex items-center justify-center w-7 h-7 shrink-0 rounded-control bg-surface text-accent">{% include icons.html name='truck' size=19 %}</span><span>მიტანა: <strong class="font-semibold group-hover:underline underline-offset-4">უფასო</strong></span></a>
-  <p data-product-offer-payment class="flex items-center gap-3 mt-2 text-ink text-[length:13px] leading-5"><span class="inline-flex items-center justify-center w-7 h-7 shrink-0 rounded-control bg-surface text-accent">{% include icons.html name='cash' size=19 %}</span><span>გადახდა: <strong class="font-semibold">მიღებისას</strong></span></p>
+  <div class="mt-2 grid gap-1.5 text-ink">
+    {% include product/delivery.html %}
+    <p data-product-offer-payment class="{{ purchase_info_row }}">
+      <span class="{{ purchase_info_icon }}">{% include icons.html name='cash' size=18 %}</span>
+      <span class="flex min-w-0 flex-wrap items-baseline gap-x-2"><span>გადახდა:</span><strong class="font-semibold">მიღებისას</strong></span>
+    </p>
+  </div>
 
   <form id="inlineOrderForm" novalidate aria-label="პროდუქტის შეკვეთა" class="product-order-form mt-4 scroll-mt-28 border-t border-line pt-4 [&_fieldset]:min-w-0 [&_fieldset]:border-0 max-[640px]:scroll-mb-[calc(var(--mobile-nav-height)_+_var(--mobile-buy-bar-height,_56px)_+_24px)] print:hidden!">
     <fieldset id="inlineOrderFields" {% unless product_available %}disabled hidden{% endunless %}>

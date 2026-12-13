@@ -13,17 +13,44 @@ document.addEventListener('DOMContentLoaded', () => {
   const descriptionPrefix = descriptionMeta?.dataset.productDescriptionPrefix || '';
   const snapshot = {
     id: dataset.id, sku: dataset.sku, name: dataset.name, price: dataset.price,
-    oldPrice: dataset.oldPrice, stockStatus: dataset.stock, offer_id: dataset.offerId, images: [dataset.image]
+    oldPrice: dataset.oldPrice, stockStatus: dataset.stock, offer_id: dataset.offerId, images: [dataset.image],
+    deliveryRates: dataset.deliveryRates ? JSON.parse(dataset.deliveryRates) : undefined
   };
   const parsePrice = window.productPrice;
   const stockOf = window.productStock;
   const available = window.isProductAvailable;
   const money = value => new Intl.NumberFormat((window.enkaI18n?.locale || 'ka'), { maximumFractionDigits: 2 }).format(value) + ' ₾';
+  const pageLocale = document.documentElement.dataset.enkaLocale || 'ka';
+  let displayedDelivery = JSON.stringify([snapshot.deliveryRates, pageLocale]);
+  const deliveryDetails = document.getElementById('productDelivery');
+
+  function applyDelivery(rates) {
+    const locale = window.enkaI18n?.locale || pageLocale;
+    const key = JSON.stringify([rates, locale]);
+    if (key === displayedDelivery) return;
+    displayedDelivery = key;
+    const amounts = rates || { tbilisi: 0, regions: 0, rural: 0 };
+    const format = rate => rate === 0 ? 'უფასო' : (Array.isArray(rate) ? rate.join('–') : rate) + ' ₾';
+    const values = Object.values(amounts);
+    const minimum = Math.min(...values.map(value => Array.isArray(value) ? value[0] : value));
+    const from = values.some(value => Array.isArray(value) || value !== amounts.tbilisi);
+    const startingPrice = { ru: `от ${minimum} ₾`, en: `from ${minimum} ₾` };
+    const summary = from ? startingPrice[locale] || `${minimum}₾-დან` : format(minimum);
+    for (const element of document.querySelectorAll('[data-delivery-summary]')) element.textContent = summary;
+    for (const element of document.querySelectorAll('[data-delivery-value]')) {
+      element.textContent = format(amounts[element.dataset.deliveryValue]);
+    }
+  }
+
+  document.querySelector('#mobileBottomBar a[href="#productDelivery"]')?.addEventListener('click', () => {
+    if (deliveryDetails) deliveryDetails.open = true;
+  });
 
   function applyProduct(product) {
     const price = parsePrice(product.price);
     const oldPrice = parsePrice(product.oldPrice);
     const stock = stockOf(product.stockStatus);
+    applyDelivery(product.deliveryRates);
     window.currentProduct = { ...product, id: String(product.id), price: String(price), oldPrice: oldPrice > price ? String(oldPrice) : '', stockStatus: stock };
     dataset.price = String(price);
     dataset.oldPrice = window.currentProduct.oldPrice;

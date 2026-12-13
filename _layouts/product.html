@@ -4,6 +4,7 @@ layout: default
 {% include product/state.html %}
 {% assign first_cat = page.categories | first %}
 {% assign first_sub = page.subcategories | first %}
+{% assign product_sku = page.sku | default: page.product_id %}
 {% include product/recommendation-headings.html %}
 
 <div class="store-shell [--p-ink:var(--color-ink)] [--p-muted:light-dark(#66707e,var(--color-night-muted))] [--p-line:var(--color-line)] [--p-soft:var(--color-surface)] [--p-blue:var(--color-accent)] pt-3 pb-16 max-[768px]:pb-12 motion-reduce:[&_*]:[transition:none]! motion-reduce:[&_*]:[animation-duration:.01ms]!">

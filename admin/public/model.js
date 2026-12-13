@@ -1,9 +1,12 @@
+import { skuErrors } from './sku.js';
 import './store-engine.js';
 import './card-images.js';
 import { validateBlog } from './blog-model.js';
+import { deliveryErrors } from './delivery.js';
 export const storeEngine = globalThis.EnkaStoreEngine;
 export const LOCALES = ['ru', 'en'];
-export const TEXT_FIELDS = ['name', 'description', 'longDescription', 'warranty'];
+export const EDITABLE_TEXT_FIELDS = ['name', 'description'];
+const TEXT_FIELDS = [...EDITABLE_TEXT_FIELDS, 'longDescription', 'warranty'];
 export const FIELD_LABELS = { name: 'Название', description: 'Описание', longDescription: 'Подробное описание', warranty: 'Гарантия' };
 export const STOCK_LABELS = { in_stock: 'В наличии', out_of_stock: 'Нет в наличии', soon: 'Скоро', unavailable: 'Уточняется' };
 export const clone = value => structuredClone(value);
@@ -29,10 +32,11 @@ export function validateProductPricing(product, label = `Товар ${product.id
   if (product.stockStatus && !Object.hasOwn(STOCK_LABELS, product.stockStatus)) errors.push(`${label}: неизвестный статус наличия.`);
   return errors;
 }
-export function validateDocument(document, publishing = false, { legacyLimits = true, allowEmpty = false } = {}) {
+export function validateDocument(document, publishing = false, { legacyLimits = true, allowEmpty = false, delivery = document?.store?.delivery } = {}) {
   const errors = [];
   if (!plain(document) || !plain(document.catalog) || !Array.isArray(document.catalog.products)) return ['Ожидается каталог с массивом products.'];
   const products = document.catalog.products;
+  errors.push(...skuErrors(products));
   if (!products.length && !allowEmpty) errors.push('Пустой каталог нельзя сохранить или опубликовать.');
   if (legacyLimits && products.length > 2000) errors.push('Максимум 2000 товаров в этой версии панели.');
   const ids = new Set();
@@ -93,6 +97,7 @@ export function validateDocument(document, publishing = false, { legacyLimits = 
     }
   }
   if (document.store !== undefined && !errors.length) errors.push(...storeEngine.validate(document.store, products));
+  errors.push(...deliveryErrors(delivery, products));
   errors.push(...validateBlog(document.blog, publishing));
   if (legacyLimits && new TextEncoder().encode(JSON.stringify(document)).length > 3500000) errors.push('Каталог с переводами превышает 3,5 МБ. Разделите импорт.');
   return [...new Set(errors)].slice(0, 100);
@@ -135,8 +140,12 @@ export function createDocument(catalog) {
   if (plain(source)) delete source._enkaStore;
   if (plain(source)) delete source._enkaBlog;
   // An API export may contain calculated prices; restore the editable base values.
-  for (const product of source?.products || []) if (product._enkaBase) {
-    Object.assign(product, product._enkaBase); delete product._enkaBase; delete product._enkaCampaign;
+  for (const product of source?.products || []) {
+    if (!plain(product)) continue;
+    delete product.deliveryRates;
+    if (product._enkaBase) {
+      Object.assign(product, product._enkaBase); delete product._enkaBase; delete product._enkaCampaign;
+    }
   }
   const document = { schemaVersion: 1, catalog: source, translations: { ru: { products: {} }, en: { products: {} } }, attributes: {} };
   if (store) { document.store = store; storeEngine.migrateBanners(store); }
@@ -210,7 +219,7 @@ export function attributeId(document, source) { return Object.keys(document.attr
 export function requiredEntries(document, product, locale) {
   const translation = savedTranslation(document, product.id, locale) || { fields: {}, specs: {} };
   const result = [];
-  for (const field of TEXT_FIELDS) if (sourceText(product, field).trim()) result.push({ kind: 'field', key: field, source: sourceText(product, field), entry: translation.fields[field] });
+  for (const field of EDITABLE_TEXT_FIELDS) if (sourceText(product, field).trim()) result.push({ kind: 'field', key: field, source: sourceText(product, field), entry: translation.fields[field] });
   for (const [source, value] of Object.entries(product.specs || {})) {
     const id = attributeId(document, source);
     if (!id) continue;
@@ -262,7 +271,7 @@ export function catalogDiff(before, after) {
   const removed = [...previous.keys()].filter(id => !next.has(id));
   const changed = [...next.keys()].filter(id => previous.has(id) && JSON.stringify(previous.get(id)) !== JSON.stringify(next.get(id)));
   const translationsChanged = JSON.stringify(before?.translations || {}) !== JSON.stringify(after.translations) || JSON.stringify(before?.attributes || {}) !== JSON.stringify(after.attributes);
-  const storeChanges = ['categories', 'campaigns', 'heroes', 'home', 'strings', 'company'].filter(key => JSON.stringify(before?.store?.[key]) !== JSON.stringify(after.store?.[key]));
+  const storeChanges = ['categories', 'campaigns', 'heroes', 'home', 'strings', 'company', 'delivery'].filter(key => JSON.stringify(before?.store?.[key]) !== JSON.stringify(after.store?.[key]));
   const previousArticles = new Map((before?.blog || []).map(article => [article.id, article]));
   const nextArticles = new Map((after.blog || []).map(article => [article.id, article]));
   const blogChanges = [...new Set([...previousArticles.keys(), ...nextArticles.keys()])].filter(id =>

@@ -1,0 +1,6 @@
+<div class="inline-flex min-h-8 items-center gap-0.5 whitespace-nowrap text-muted text-xs font-semibold">
+  <span class="notranslate tabular-nums" data-product-sku dir="ltr" translate="no">ID <span class="select-all">{{ include.sku | escape }}</span></span>
+  <button type="button" data-copy-product-sku="{{ include.sku | escape }}" class="invisible inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-control bg-transparent hover:text-accent focus-visible:text-accent [.no-js_&]:hidden print:hidden!" aria-label="ID-ის კოპირება" title="ID-ის კოპირება">
+    {% include icons.html name='copy' size=16 trigger='click' %}
+  </button>
+</div>

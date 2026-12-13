@@ -1,0 +1,27 @@
+{% assign delivery_zone_ids = 'tbilisi,regions,rural' | split: ',' %}
+{% assign delivery_zone_names = 'თბილისი,რეგიონი,სოფელი' | split: ',' %}
+<details id="productDelivery" data-product-offer-delivery class="group/delivery scroll-mt-28" tabindex="-1">
+  <summary class="group {{ purchase_info_row }} min-h-11 cursor-pointer list-none rounded-control [&::-webkit-details-marker]:hidden">
+    <span class="{{ purchase_info_icon }}">{% include icons.html name='truck' size=18 %}</span>
+    <span class="flex min-w-0 flex-wrap items-center gap-x-2">
+      <span id="productDeliveryTitle" class="underline-offset-4 group-hover:underline">მიწოდება:</span>
+      <span class="inline-flex min-w-0 items-center gap-1.5">
+        <strong data-delivery-summary class="min-w-0 wrap-anywhere font-semibold tabular-nums">{% include product/delivery_summary.html %}</strong>
+        {% include icons.html name='chevron-down' size=16 class='shrink-0 text-muted group-hover:text-accent group-open/delivery:rotate-180' %}
+      </span>
+    </span>
+  </summary>
+  <div class="ms-10 pb-1.5">
+    <table data-delivery-zones aria-labelledby="productDeliveryTitle" class="w-full border-collapse text-sm leading-5">
+      <tbody class="divide-y divide-line">
+      {% for zone in delivery_zone_ids %}
+      {% assign zone_rate = page.delivery_rates[zone] %}
+        <tr>
+          <th scope="row" class="py-1.5 pe-3 text-start font-medium text-muted">{{ delivery_zone_names[forloop.index0] }}</th>
+          <td class="wrap-anywhere py-1.5 text-end font-semibold tabular-nums" data-delivery-value="{{ zone }}">{% include product/delivery_rate.html rate=zone_rate %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</details>
