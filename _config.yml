@@ -11,6 +11,9 @@ google_analytics_id: "G-KHQG9C6JQF"
 # Полная сборка исключает устаревшие страницы и данные каталога
 incremental: false
 
+# Enable the storefront tracking dialog and its links when the feature is ready.
+order_tracking_enabled: false
+
 include: [_pages, _headers]
 
 # Исключаем служебные файлы и папки из итогового билда

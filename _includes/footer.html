@@ -36,7 +36,7 @@
       <nav aria-labelledby="footer-account-title" class="[.no-js_&]:hidden">
         <h2 id="footer-account-title" class="{{ footer_heading }}">კაბინეტი</h2>
         <ul role="list" class="[&_svg]:text-blue-200 [&_button]:cursor-pointer">
-          <li><button type="button" id="footerTrackingBtn" class="{{ footer_link }}" aria-controls="trackingModal" aria-haspopup="dialog" aria-expanded="false">{% include icons.html name='truck' size=18 %}<span>შეკვეთის სტატუსი</span></button></li>
+          {% if site.order_tracking_enabled %}<li><button type="button" id="footerTrackingBtn" class="{{ footer_link }}" aria-controls="trackingModal" aria-haspopup="dialog" aria-expanded="false">{% include icons.html name='truck' size=18 %}<span>შეკვეთის სტატუსი</span></button></li>{% endif %}
           <li><button type="button" class="{{ footer_link }}" aria-controls="ordersModal" aria-haspopup="dialog" aria-expanded="false" onclick="openOrders(event)">{% include icons.html name='package' size=18 %}<span>ჩემი შეკვეთები <span data-footer-count="myOrders" class="{{ footer_count }}" hidden></span></span></button></li>
           <li><button type="button" class="{{ footer_link }}" aria-controls="favModal" aria-haspopup="dialog" aria-expanded="false" onclick="openFavorites(event)">{% include icons.html name='heart' size=18 %}<span>რჩეულები <span data-footer-count="myFavs" class="{{ footer_count }}" hidden></span></span></button></li>
           <li><button type="button" class="{{ footer_link }}" data-compare-open aria-controls="compareModal" aria-haspopup="dialog" aria-expanded="false">{% include icons.html name='compare' size=18 %}<span>პროდუქტების შედარება <span data-compare-count class="{{ footer_count }}" hidden></span></span></button></li>

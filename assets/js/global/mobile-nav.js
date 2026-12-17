@@ -38,6 +38,29 @@
 
   const root = document.documentElement;
   const buyBar = document.getElementById('mobileBottomBar');
+  const offer = document.querySelector('[data-product-offer]');
+  if (buyBar && offer) {
+    const mobile = window.matchMedia('(width < 640px)');
+    let frame = 0;
+    const updateBuyBar = () => {
+      frame = 0;
+      buyBar.hidden = !mobile.matches || offer.getBoundingClientRect().bottom > 0;
+    };
+    const queueBuyBar = () => {
+      if (!frame) frame = requestAnimationFrame(updateBuyBar);
+    };
+    const offerObserver = new IntersectionObserver(queueBuyBar);
+    offerObserver.observe(offer);
+    new ResizeObserver(queueBuyBar).observe(offer);
+    const syncBuyBar = () => {
+      if (mobile.matches) window.addEventListener('scroll', queueBuyBar, { passive: true });
+      else window.removeEventListener('scroll', queueBuyBar);
+      queueBuyBar();
+    };
+    mobile.addEventListener('change', syncBuyBar);
+    window.addEventListener('pageshow', syncBuyBar);
+    syncBuyBar();
+  }
   let navHeight = 65;
   let buyBarHeight = 0;
   function measure(entries) {

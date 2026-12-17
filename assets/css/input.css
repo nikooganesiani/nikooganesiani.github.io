@@ -148,7 +148,22 @@
   }
 }
 
+@media screen and (width < 640px) and (height > 500px) {
+  #site-header[data-scroll-hidden]:not(:has(:focus-visible, input:focus, details[open], .search-expanded, [aria-expanded="true"])) {
+    transform: translateY(-100%);
+    pointer-events: none;
+  }
+}
+
 @media screen and (width < 640px) and (prefers-reduced-motion: no-preference) {
+  #site-header {
+    transition: transform 180ms ease-out;
+  }
+
+  #site-header:has(:focus-visible, input:focus, details[open], .search-expanded, [aria-expanded="true"]) {
+    transition: none;
+  }
+
   .product-mobile-bar:not([hidden]) {
     animation: product-mobile-bar-enter 220ms ease-out;
   }
@@ -894,6 +909,42 @@ html:not([data-compare-ready]) :is([data-compare-toggle], [data-compare-open]) {
   font-synthesis: none;
   line-height: 1;
   margin-inline-start: 3px;
+}
+
+#submitInlineOrderBtn:enabled,
+#mobileBottomBar:has([data-product-mobile-benefits]:not([hidden])) #buyButton {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background-image: linear-gradient(115deg, #1573fc, #1554ed99 36% 64%, #584bfa);
+  box-shadow: 0 3px 12px light-dark(rgb(21 93 252 / 12%), rgb(21 93 252 / 18%));
+
+  &::before, &::after {
+    content: "";
+    position: absolute;
+    inset: 0 -100% 0 0;
+    z-index: -1;
+    pointer-events: none;
+    /* Two identical tiles keep the moving highlights seamless at the loop boundary. */
+    background-size: 50% 100%;
+  }
+
+  &::before {
+    background-image: radial-gradient(ellipse 44% 86% at 46% -12%, #67ecff94, #67ecff17 52%, transparent);
+  }
+
+  &::after {
+    background-image: radial-gradient(ellipse 40% 88% at 59% 115%, #ad88ffad, #ad88ff29 55%, transparent);
+  }
+
+  @media screen and (prefers-reduced-motion: no-preference) {
+    &::before { animation: order-button-gradient 6s linear infinite; }
+    &::after { animation: order-button-gradient 9s linear -2s infinite reverse; }
+  }
+}
+
+@keyframes order-button-gradient {
+  to { transform: translateX(-50%); }
 }
 
 @media screen and (prefers-reduced-motion: no-preference) {

@@ -21,7 +21,7 @@
     {% include modals/favorites.html %}
     {% include modals/compare.html %}
     {% include modals/orders.html %}
-    {% include modals/tracking.html %}
+    {% if site.order_tracking_enabled %}{% include modals/tracking.html %}{% endif %}
     {% include modals/order_confirm.html %}
     {% if page.listing_mode %}{% include listing/filter-modal.html %}{% endif %}
 

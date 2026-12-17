@@ -4,6 +4,43 @@
   if (!header) return;
   const root = document.documentElement;
   const inner = header.querySelector('.header-inner');
+  const mobileSticky = window.matchMedia('(width < 640px) and (height > 500px)');
+  let previousScroll = 0;
+  let scrollFrame = 0;
+
+  function syncScroll() {
+    scrollFrame = 0;
+    const scroll = Math.max(0, window.scrollY);
+    if (scroll <= header.offsetHeight) {
+      header.removeAttribute('data-scroll-hidden');
+    } else if (Math.abs(scroll - previousScroll) >= 8) {
+      header.toggleAttribute('data-scroll-hidden', scroll > previousScroll);
+    } else {
+      return;
+    }
+    previousScroll = scroll;
+  }
+
+  function queueScroll() {
+    if (!scrollFrame) scrollFrame = requestAnimationFrame(syncScroll);
+  }
+
+  function syncMobileSticky() {
+    previousScroll = Math.max(0, window.scrollY);
+    header.removeAttribute('data-scroll-hidden');
+    if (mobileSticky.matches) {
+      window.addEventListener('scroll', queueScroll, { passive: true });
+    } else {
+      window.removeEventListener('scroll', queueScroll);
+      cancelAnimationFrame(scrollFrame);
+      scrollFrame = 0;
+    }
+  }
+
+  mobileSticky.addEventListener('change', syncMobileSticky);
+  window.addEventListener('pageshow', syncMobileSticky);
+  syncMobileSticky();
+
   // Text zoom, font loading and safe areas can change the actual header height.
   let height = window.matchMedia('(width < 640px)').matches ? 56 : window.matchMedia('(width < 1024px)').matches ? 128 : 72;
   function measure(entries) {

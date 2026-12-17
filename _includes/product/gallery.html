@@ -1,5 +1,5 @@
 <section class="product-gallery [&_.product-thumbnails_img]:mix-blend-multiply dark:[&_.product-thumbnails_img]:mix-blend-normal sticky top-[calc(var(--site-header-height,_80px)_+_16px)] grid grid-cols-[68px_minmax(0,_1fr)] gap-4 min-w-0 w-full min-[1200px]:static [&:not(:has(>_.product-thumbnails))]:grid-cols-[minmax(0,_1fr)] max-[1101px]:grid-cols-[54px_minmax(0,_1fr)] max-[1101px]:gap-3 min-[768px]:max-[901px]:flex min-[768px]:max-[901px]:flex-col-reverse min-[768px]:max-[901px]:gap-3 max-[768px]:static max-[768px]:flex max-[768px]:flex-col-reverse max-[768px]:gap-[11px] print:static" aria-label="პროდუქტის ფოტოები">
-  {% assign gallery_action = 'inline-flex size-10 max-[768px]:size-11 shrink-0 items-center justify-center rounded-full bg-transparent text-slate-600 cursor-pointer active:scale-95 motion-safe:transition-colors' %}
+  {% assign gallery_action = 'inline-flex size-10 max-[768px]:size-11 shrink-0 items-center justify-center rounded-full bg-transparent text-slate-600 cursor-pointer active:scale-95 motion-safe:transition-colors [&_svg]:drop-shadow-[0_0_2px_#F5F5F5]' %}
   {% if product_photos.size > 1 or yt_id != '' %}
   <div class="product-thumbnails max-[768px]:hidden flex flex-col gap-2.5 min-w-0 overflow-auto max-h-[min(600px,calc(100svh_-_var(--site-header-height,80px)_-_48px))] p-0.5 [@media(hover:_hover)_and_(pointer:_fine)_and_(forced-colors:_none)]:[@supports(-moz-appearance:none)]:[scrollbar-width:thin]  [.product-zoom-footer_&]:flex-row [.product-zoom-footer_&]:max-h-none [.product-zoom-footer_&]:p-0.5 min-[768px]:max-[901px]:[.product-gallery_>_&]:flex-row max-[768px]:[.product-gallery_>_&]:flex-row max-[768px]:[.product-gallery_>_&]:max-h-none max-[768px]:[.product-gallery_>_&]:justify-start max-[768px]:[.product-gallery_>_&]:gap-[9px] max-[768px]:[.product-gallery_>_&]:p-0.5 max-[768px]:[.product-gallery_>_&_>_:first-child]:ml-auto max-[768px]:[.product-gallery_>_&_>_:last-child]:mr-auto print:hidden!" id="thumbStrip" role="group" aria-label="ფოტოს არჩევა">
     {% for img in product_photos %}
@@ -17,19 +17,19 @@
       </div>
       <div class="flex w-full overflow-x-auto overflow-y-hidden snap-x snap-mandatory overscroll-x-contain gallery-scrollbar-hidden" id="mainGalleryTrack" tabindex="0" role="group" aria-label="პროდუქტის ფოტოები; გამოიყენეთ ისრის ღილაკები">
         {% for img in product_photos %}
-        <button type="button" class="relative block [flex:0_0_100%] min-w-0 aspect-square p-0 snap-start bg-transparent border-0 cursor-zoom-in [&_img]:absolute [&_img]:[inset:0] [&_img]:block [&_img]:w-full [&_img]:h-full [&_img]:object-contain [&_img]:select-none focus-visible:[outline-offset:-5px]" data-photo-index="{{ forloop.index0 }}" aria-label="ფოტო {{ forloop.index }} — გადიდება" aria-haspopup="dialog" aria-controls="imageZoomModal">
+        <button type="button" class="relative block [flex:0_0_100%] min-w-0 aspect-square max-[768px]:max-h-[min(312px,43svh)] p-0 snap-start bg-transparent border-0 cursor-zoom-in [&_img]:absolute [&_img]:[inset:0] [&_img]:block [&_img]:w-full [&_img]:h-full [&_img]:object-contain [&_img]:select-none focus-visible:[outline-offset:-5px]" data-photo-index="{{ forloop.index0 }}" aria-label="ფოტო {{ forloop.index }} — გადიდება" aria-haspopup="dialog" aria-controls="imageZoomModal">
           <img src="{{ img | escape }}" data-catalog-content alt="{{ product_name | escape }} — ფოტო {{ forloop.index }}" width="800" height="800" {% if forloop.first %}fetchpriority="high"{% else %}loading="lazy"{% endif %} decoding="async" draggable="false" onerror="this.onerror=null;this.src='/img/no-image.svg'">
         </button>
         {% endfor %}
       </div>
+      {% if product_photos.size > 1 %}
+      <div id="galleryDots" class="absolute bottom-2 end-2 start-2 z-[2] hidden flex-wrap justify-end pointer-events-none max-[768px]:flex print:hidden!" role="group" aria-label="ფოტოს არჩევა">
+        {% for img in product_photos %}
+        <button type="button" class="group pointer-events-auto inline-flex h-8 w-7 items-center justify-center rounded-full cursor-pointer focus-visible:outline-brand {% if forloop.first %}active{% endif %}" data-gallery-index="{{ forloop.index0 }}" aria-label="ფოტო {{ forloop.index }}" aria-pressed="{% if forloop.first %}true{% else %}false{% endif %}" aria-controls="mainGalleryTrack"><span class="block size-2.5 rounded-full bg-gray-400 shadow-[0_0_3px_#F5F5F5] group-[.active]:bg-[#1f2021] motion-safe:transition-colors" aria-hidden="true"></span></button>
+        {% endfor %}
+      </div>
+      {% endif %}
     </div>
-    {% if product_photos.size > 1 %}
-    <div id="galleryDots" class="mt-1 hidden w-full flex-wrap justify-center max-[768px]:flex print:hidden!" role="group" aria-label="ფოტოს არჩევა">
-      {% for img in product_photos %}
-      <button type="button" class="group inline-flex h-8 w-7 items-center justify-center rounded-full cursor-pointer focus-visible:outline-brand {% if forloop.first %}active{% endif %}" data-gallery-index="{{ forloop.index0 }}" aria-label="ფოტო {{ forloop.index }}" aria-pressed="{% if forloop.first %}true{% else %}false{% endif %}" aria-controls="mainGalleryTrack"><span class="block size-2.5 rounded-full border border-brand bg-transparent group-[.active]:bg-brand motion-safe:transition-colors" aria-hidden="true"></span></button>
-      {% endfor %}
-    </div>
-    {% endif %}
     <span id="galleryCounter" class="sr-only" aria-live="polite" aria-atomic="true">1 / {{ product_photos.size }}</span>
   </div>
 </section>

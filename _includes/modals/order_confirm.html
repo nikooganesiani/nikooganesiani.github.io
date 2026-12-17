@@ -6,13 +6,11 @@
     </header>
     <div class="modal-body modal-content {% include modals/classes.html part='body' %} modal-success pt-0! text-center">
       <h2 id="orderConfirmTitle" class="m-0 text-[length:20px] leading-[1.5] font-semibold tracking-[-.025em] [overflow-wrap:anywhere] focus:[outline:none]! [.modal-success_&]:text-[length:24px] max-[640px]:text-[length:18px] max-[640px]:[.modal-success_&]:text-[length:22px]" tabindex="-1" data-modal-initial-focus>შეკვეთა მიღებულია</h2>
-      <p id="orderConfirmDescription" class="mt-1.5 mr-0 mb-0 ml-0 text-[color:light-dark(#637082,var(--color-night-copy))] text-[length:13px] leading-[1.7] [.modal-success_&]:mt-2.5 [.modal-success_&]:mr-auto [.modal-success_&]:mb-6 [.modal-success_&]:ml-auto [.modal-success_&]:max-w-82.5">მალე დაგიკავშირდებით შეკვეთის დასადასტურებლად. მადლობა, რომ აირჩიეთ ENKA!</p>
-      <dl class="modal-receipt mb-4 overflow-hidden rounded-media bg-page text-start [&_>div]:flex [&_>div]:flex-wrap [&_>div]:items-baseline [&_>div]:justify-between [&_>div]:gap-x-4 [&_>div]:px-4 [&_>div]:py-3 [&_>div+div]:border-t [&_>div+div]:border-line [&_>div:last-child]:bg-surface [&_dt]:text-sm [&_dt]:text-muted [&_dd]:ms-auto [&_dd]:text-end [&_dd]:text-sm [&_dd]:font-semibold [&_dd]:wrap-anywhere">
+      <p id="orderConfirmDescription" class="mt-1.5 mr-0 mb-0 ml-0 text-[color:light-dark(#637082,var(--color-night-copy))] text-[length:13px] leading-[1.7] [.modal-success_&]:mt-2.5 [.modal-success_&]:mr-auto [.modal-success_&]:mb-6 [.modal-success_&]:ml-auto [.modal-success_&]:max-w-82.5">მალე დაგიკავშირდებით შეკვეთის დასადასტურებლად. მადლობა, რომ აირჩიეთ EnkaShop.ge!</p>
+      <dl class="modal-receipt overflow-hidden rounded-media bg-page text-start [&_>div]:flex [&_>div]:flex-wrap [&_>div]:items-baseline [&_>div]:justify-between [&_>div]:gap-x-4 [&_>div]:px-4 [&_>div]:py-3 [&_>div+div]:border-t [&_>div+div]:border-line [&_dt]:text-sm [&_dt]:text-muted [&_dd]:ms-auto [&_dd]:text-end [&_dd]:text-sm [&_dd]:font-semibold [&_dd]:wrap-anywhere">
         <div><dt>სახელი</dt><dd id="confirmName" class="notranslate" translate="no">—</dd></div>
         <div><dt>ტელეფონი</dt><dd id="confirmPhone" class="notranslate" translate="no">—</dd></div>
         <div><dt>პროდუქტი</dt><dd id="confirmProduct">—</dd></div>
-        <div><dt>თანხა</dt><dd class="text-xl! text-accent tabular-nums" id="confirmPrice">—</dd></div>
       </dl>
-      <button type="button" class="flex min-h-12 w-full cursor-pointer items-center justify-center rounded-control bg-brand px-4 py-2 text-center text-sm font-semibold text-white hover:bg-brand-dark" id="closeOrderConfirmModal" onclick="window.openOrders(event); window.closeAppModal('orderConfirmModal');">ჩემი შეკვეთები</button>
     </div></div>
 </div>

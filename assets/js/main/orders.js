@@ -83,14 +83,12 @@ window.showOrderConfirm = function(data = {}, trigger) {
         const confirmName = document.getElementById('confirmName');
         const confirmPhone = document.getElementById('confirmPhone');
         const confirmProduct = document.getElementById('confirmProduct');
-        const confirmPrice = document.getElementById('confirmPrice');
 
         if (confirmName) confirmName.textContent = data.name || '-';
         if (confirmPhone) confirmPhone.textContent = data.phone || '-';
         if (confirmProduct) confirmProduct.textContent = data.product || '-';
 
         const rawConfirmPrice = String(data.price || '').replace(/₾/g, '').trim();
-        if (confirmPrice) confirmPrice.textContent = rawConfirmPrice ? `${rawConfirmPrice} ₾` : '-';
 
         let oldPrice = (data.oldPrice && data.oldPrice !== 'null' && data.oldPrice !== 'undefined')
             ? String(data.oldPrice).replace(/₾/g, '').trim() + ' ₾'

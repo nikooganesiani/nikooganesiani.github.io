@@ -299,9 +299,9 @@
     "ru": "Заказ принят",
     "en": "Order received"
   },
-  "მალე დაგიკავშირდებით შეკვეთის დასადასტურებლად. მადლობა, რომ აირჩიეთ ENKA!": {
-    "ru": "Мы скоро свяжемся с вами для подтверждения заказа. Спасибо, что выбрали ENKA!",
-    "en": "We will contact you soon to confirm your order. Thank you for choosing ENKA!"
+  "მალე დაგიკავშირდებით შეკვეთის დასადასტურებლად. მადლობა, რომ აირჩიეთ EnkaShop.ge!": {
+    "ru": "Мы скоро свяжемся с вами для подтверждения заказа. Спасибо, что выбрали EnkaShop.ge!",
+    "en": "We will contact you soon to confirm your order. Thank you for choosing EnkaShop.ge!"
   },
   "პროდუქტი": {
     "ru": "Товар",
@@ -1115,9 +1115,9 @@
     "ru": "относительно заказа",
     "en": "regarding the order"
   },
-  "მოგვწერეთ პროდუქტის დასახელება და შეკვეთისას მითითებული ტელეფონის ნომერი. თუ გაქვთ ამანათის კოდი, ისიც დაურთეთ.": {
-    "ru": "Напишите нам название товара и номер телефона, указанный при заказе. Если у вас есть код посылки, укажите и его.",
-    "en": "Write us the name of the product and the phone number specified when ordering. If you have a parcel code, include it as well."
+  "მოგვწერეთ პროდუქტის დასახელება და შეკვეთისას მითითებული ტელეფონის ნომერი.": {
+    "ru": "Напишите нам название товара и номер телефона, указанный при заказе.",
+    "en": "Send us the product name and the phone number you used when placing the order."
   },
   "გარანტია ან დაბრუნება": {
     "ru": "Гарантия или возврат",
@@ -2535,9 +2535,9 @@
     "en": "You have no orders yet",
     "ru": "У вас пока нет заказов"
   },
-  "გაფორმებული შეკვეთები აქ გამოჩნდება. სხვა მოწყობილობაზე შეკვეთილი ამანათი შეგიძლიათ ნომრით შეამოწმოთ.": {
-    "en": "Placed orders will appear here. You can check the parcel ordered on another device by number.",
-    "ru": "Здесь появятся размещенные заказы. Проверить заказанную посылку на другом устройстве можно по номеру."
+  "გაფორმებული შეკვეთები აქ გამოჩნდება.": {
+    "en": "Orders you place will appear here.",
+    "ru": "Здесь появятся оформленные заказы."
   },
   "პროდუქტების ნახვა": {
     "en": "View products",
@@ -3051,9 +3051,9 @@
     "ru": "Гарантия:",
     "en": "Warranty:"
   },
-  "პასუხები ENKA Shop-ში შეკვეთის, გადახდის, მიწოდების, გზავნილის სტატუსის, გარანტიისა და დაბრუნების შესახებ.": {
-    "ru": "Ответы на вопросы о заказах в ENKA Shop, оплате, доставке, отслеживании, гарантии и возврате.",
-    "en": "Answers about ordering from ENKA Shop, payment, delivery, parcel tracking, warranty and returns."
+  "პასუხები ENKA Shop-ში შეკვეთის, გადახდის, მიწოდების, გარანტიისა და დაბრუნების შესახებ.": {
+    "ru": "Ответы на вопросы о заказах в ENKA Shop, оплате, доставке, гарантии и возврате.",
+    "en": "Answers about ordering from ENKA Shop, payment, delivery, warranty and returns."
   },
   "აირჩიეთ თემა ან გახსენით კითხვა, რომ შეკვეთასთან დაკავშირებული პასუხი სწრაფად იპოვოთ.": {
     "ru": "Выберите тему или откройте нужный вопрос о заказе.",
@@ -3351,9 +3351,9 @@
     "ru": "Стоимость доставки зависит от товара и адреса. Оплата при получении в лари, наличными или картой. Сообщите оператору заранее, если хотите оплатить картой.",
     "en": "Delivery costs depend on the product and address. Pay in lari on delivery by cash or card. Tell our team in advance if you want to pay by card."
   },
-  "ENKA Shop-ის მიწოდების პირობები საქართველოში. იხილეთ მიწოდების ვადები, საფასური, გადახდის და შეკვეთის შემოწმების დეტალები.": {
-    "ru": "Условия доставки ENKA Shop по Грузии. Сроки, стоимость, оплата и отслеживание заказа.",
-    "en": "ENKA Shop delivery throughout Georgia. See delivery times, fees, payment and order tracking."
+  "ENKA Shop-ის მიწოდების პირობები საქართველოში. იხილეთ მიწოდების ვადები, საფასური და გადახდის დეტალები.": {
+    "ru": "Условия доставки ENKA Shop по Грузии. Сроки, стоимость и порядок оплаты.",
+    "en": "ENKA Shop delivery throughout Georgia. See delivery times, fees and payment details."
   },
   "პროდუქტის მიხედვით": {
     "ru": "Зависит от товара",

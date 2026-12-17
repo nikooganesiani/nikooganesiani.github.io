@@ -4,7 +4,6 @@ Keep component styling on its own markup.
 {%- endcomment -%}
 no-js scheme-light dark:scheme-dark print:scheme-light! [--mobile-nav-height:calc(65px+env(safe-area-inset-bottom,0px))] [--site-header-height:72px]
 max-[1024px]:[--site-header-height:128px] max-[640px]:[--site-header-height:56px] max-[640px]:scroll-pb-[calc(var(--mobile-nav-height,_65px)_+_var(--mobile-buy-bar-height,_0px)_+_16px)]
-{% if page.collection == 'products' or page.layout == 'product' %}max-[640px]:[--mobile-buy-bar-height:64px]{% endif %}
 [@media(max-height:_500px)]:scroll-pt-4 [&_iframe.goog-te-banner-frame]:hidden! [&_iframe.skiptranslate]:hidden! [&_.goog-te-balloon-frame]:hidden!
 [&:not(.modal-open)_body]:top-0! [&_.goog-text-highlight]:bg-transparent! [&_.goog-text-highlight]:shadow-none! [&_input[type=search]::-webkit-search-cancel-button]:[-webkit-appearance:none]
 max-[640px]:[&_input]:text-[length:16px]! max-[640px]:[&_select]:text-[length:16px]! max-[640px]:[&_textarea]:text-[length:16px]! motion-reduce:[animation-duration:.01ms]!

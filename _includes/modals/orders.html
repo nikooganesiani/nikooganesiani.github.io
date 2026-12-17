@@ -1,8 +1,10 @@
 <div class="modal hidden {% include modals/classes.html part='overlay' %}" id="ordersModal" role="dialog" aria-labelledby="ordersModalTitle" aria-hidden="true">
   <div class="modal-panel {% include modals/classes.html part='panel' %}">
     {% include modals/header.html icon="bag" title_id="ordersModalTitle" title="ჩემი შეკვეთები" focus_title=true description="ამ ბრაუზერში გაფორმებული შეკვეთები." count_id="ordersModalCount" %}
-    <div class="modal-body modal-content {% include modals/classes.html part='body' %}">{% include modals/empty.html id="ordersEmpty" title="შეკვეთები ჯერ არ გაქვთ" description="გაფორმებული შეკვეთები აქ გამოჩნდება. სხვა მოწყობილობაზე შეკვეთილი ამანათი შეგიძლიათ ნომრით შეამოწმოთ." %}
+    <div class="modal-body modal-content {% include modals/classes.html part='body' %}">{% include modals/empty.html id="ordersEmpty" title="შეკვეთები ჯერ არ გაქვთ" description="გაფორმებული შეკვეთები აქ გამოჩნდება." %}
       <div id="ordersList" class="grid gap-3"></div></div>
+    {% if site.order_tracking_enabled %}
     <footer class="modal-footer {% include modals/classes.html part='footer' actions=true %}"><button type="button" class="flex min-h-11 w-full cursor-pointer items-center justify-center rounded-control bg-surface px-4 py-2 text-center text-sm font-semibold text-ink hover:bg-page hover:text-accent" onclick="window.openTracking('', true, this)">შეკვეთის სტატუსის შემოწმება</button></footer>
+    {% endif %}
   </div>
 </div>
