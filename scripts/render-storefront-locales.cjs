@@ -37,10 +37,10 @@ function renderStorefrontLocales(destination = path.resolve(__dirname, '../_site
   const routes = new Map();
   const registered = new Map();
   const groups = new Map();
-  const register = (route, canonical, locale) => {
+  const register = (route, canonical, locale, noindex) => {
     const base = locale === 'ka' ? canonical : canonical.slice(locale.length + 1) || '/';
     if (!languages.includes(locale)) return base;
-    registered.set(route, { base, locale });
+    registered.set(route, { base, locale, noindex });
     if (canonical === route) {
       if (!groups.has(base)) groups.set(base, {});
       groups.get(base)[locale] = route;
@@ -52,7 +52,7 @@ function renderStorefrontLocales(destination = path.resolve(__dirname, '../_site
   for (const page of routeInventory) {
     const { route, canonical, canonicalUrl, locale, selected, noindex } = page;
     const url = canonicalUrl ? new URL(canonicalUrl) : null;
-    const base = register(route, url?.pathname ?? canonical, locale);
+    const base = register(route, url?.pathname ?? canonical, locale, noindex);
     if (useInventory && selected && url && languages.includes(locale)) {
       const file = path.join(destination, page.file + (compressedHtml ? '.gz' : ''));
       routes.set(route, { file, url, base, locale, noindex, canonical: url.pathname === route });
@@ -70,8 +70,8 @@ function renderStorefrontLocales(destination = path.resolve(__dirname, '../_site
       const url = new URL(attr(canonical, 'href'));
       const relative = path.relative(destination, compressedHtml ? file.slice(0, -3) : file).split(path.sep).join('/');
       const route = '/' + relative.replace(/(^|\/)index\.html$/, '$1').replace(/^((?:(?:ru|en)\/)?info\/.+)\.html$/, '$1');
-      const base = register(route, url.pathname, locale);
       const noindex = nodes.some(node => node.tagName === 'meta' && attr(node, 'name') === 'robots' && /\bnoindex\b/i.test(attr(node, 'content')));
+      const base = register(route, url.pathname, locale, noindex);
       routes.set(route, { file, url, base, locale, noindex, canonical: url.pathname === route });
     }
   }
@@ -121,20 +121,23 @@ function renderStorefrontLocales(destination = path.resolve(__dirname, '../_site
       const location = node.sourceCodeLocation;
       const classes = attr(node, 'class')?.split(/\s+/) || [];
       const skip = excluded || ['script', 'style', 'textarea'].includes(tag) || attr(node, 'translate') === 'no' ||
-        classes.includes('notranslate') || classes.some(value => exactContent.has(value)) || attr(node, 'data-catalog-content') !== undefined;
+        classes.includes('notranslate') || classes.some(value => exactContent.has(value)) ||
+        attr(node, 'data-catalog-content') !== undefined || attr(node, 'data-product-name') !== undefined;
       if (node.nodeName === '#text' && location && !skip && locale !== 'ka') {
         const translated = t(node.value);
         if (translated !== node.value) edits.push({ ...location, replacement: escapeText(translated) });
       }
-      if (tag === 'head' && location?.endTag && page.canonical && !noindex &&
-          alternates && Object.keys(alternates).length > 1 &&
+      if (tag === 'head' && location?.endTag && page.canonical && !noindex && alternates &&
           !node.childNodes.some(child => child.tagName === 'link' && attr(child, 'hreflang'))) {
-        const targets = { ...alternates, 'x-default': alternates.ka };
-        const entries = [...languages, 'x-default'].filter(code => targets[code]).map(code => [code, targets[code]]);
-        const replacement = entries.map(([code, target]) =>
-          '    <link rel="alternate" hreflang="' + code + '" href="' + escapeAttribute(new URL(target, url).href) + '">\n'
-        ).join('');
-        edits.push({ startOffset: location.endTag.startOffset, endOffset: location.endTag.startOffset, replacement });
+        const entries = languages.filter(code => alternates[code] && !registered.get(alternates[code]).noindex)
+          .map(code => [code, alternates[code]]);
+        if (entries.length > 1) {
+          if (entries.some(([code]) => code === 'ka')) entries.push(['x-default', alternates.ka]);
+          const replacement = entries.map(([code, target]) =>
+            '    <link rel="alternate" hreflang="' + code + '" href="' + escapeAttribute(new URL(target, url).href) + '">\n'
+          ).join('');
+          edits.push({ startOffset: location.endTag.startOffset, endOffset: location.endTag.startOffset, replacement });
+        }
       }
       if (!shareBrowserData && tag === 'script' && locale !== 'ka' && node.childNodes[0]?.value?.trimStart().startsWith('window.CATALOG_STRUCTURE =')) {
         const productRoutes = compactProductRoutes

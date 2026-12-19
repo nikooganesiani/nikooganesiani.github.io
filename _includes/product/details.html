@@ -9,7 +9,8 @@
 <div class="grid grid-cols-[minmax(0,_1fr)_minmax(0,_1fr)] gap-x-[clamp(32px,_5vw,_76px)] pt-7.5 [&_>_section]:min-w-0 [&_>_section]:scroll-mt-[calc(var(--site-header-height,80px)+1rem)] [&_h2]:text-[color:light-dark(#26303e,var(--color-night-ink))] [&_h2]:text-[length:22px] [&_h2]:font-semibold [&_h2]:tracking-[-.025em] [&_h2]:leading-[1.4] [&_h2]:mt-0 [&_h2]:mr-0 [&_h2]:mb-5.5 [&_h2]:ml-0 min-[768px]:max-[901px]:gap-x-9 max-[768px]:grid-cols-[minmax(0,_1fr)] max-[768px]:gap-9 max-[768px]:pt-7.5 max-[768px]:[&_h2]:text-[length:21px]" id="productInformation">
   <section id="productDescription" aria-labelledby="productDescriptionTitle">
     <h2 id="productDescriptionTitle">პროდუქტის შესახებ</h2>
-    <div class="product-description max-w-[80ch] text-muted text-[length:14px] leading-[1.95] whitespace-pre-line [overflow-wrap:anywhere] max-[768px]:text-[length:14px] max-[768px]:leading-[1.9]">{{ page.longDescription | default: page.description | default: 'დამატებითი ინფორმაციისთვის დაგვიკავშირდით.' | escape }}</div>
+    {% assign product_details = page.longDescription | default: page.description | default: '' %}
+    <div class="product-description max-w-[80ch] text-muted text-[length:14px] leading-[1.95] whitespace-pre-line [overflow-wrap:anywhere] max-[768px]:text-[length:14px] max-[768px]:leading-[1.9]"{% if product_details != empty %} data-catalog-content{% endif %}>{{ product_details | default: 'დამატებითი ინფორმაციისთვის დაგვიკავშირდით.' | escape }}</div>
     {% if yt_id != '' %}
     <section class="mt-7.5 scroll-mt-[calc(var(--site-header-height,80px)+1rem)] [&_h3]:mt-0 [&_h3]:mr-0 [&_h3]:mb-4 [&_h3]:ml-0 [&_h3]:text-[length:15px] [&_h3]:font-[550] [&_h3]:text-[color:light-dark(#485362,var(--color-night-copy))]" id="productVideo" aria-labelledby="productVideoTitle">
       <h3 id="productVideoTitle">გაიცანით უკეთ</h3>

@@ -15,7 +15,9 @@
         {% else %}
             {% assign product_description_prefix = 'მიწოდება საქართველოს მასშტაბით. გადახდა მიღებისას.' %}
     {% endcase %}
+    {% if page_locale != 'ka' %}{% assign seo_description = page.description %}{% endif %}
     {% assign product_meta_description = seo_description | strip_html | strip | prepend: ' ' | prepend: product_description_prefix | strip %}
+    {% assign seo_description = seo_description | default: product_description_prefix %}
 {% endif %}
 {% if page.listing_category %}
     {% assign seo_category = store_catalog[page.listing_category] %}

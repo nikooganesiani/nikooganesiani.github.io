@@ -81,9 +81,10 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     });
     if (!keepStatic && product.warranty !== undefined) document.querySelectorAll('[data-product-warranty]').forEach(el => { el.textContent = product.warranty; });
-    if (!keepStatic && product.description !== undefined) {
+    const details = product.longDescription || product.description;
+    if (!keepStatic && details) {
       const description = document.querySelector('.product-description');
-      if (description) description.textContent = product.longDescription || product.description || '';
+      if (description) description.textContent = details;
     }
     if (!keepStatic && product.specs && typeof product.specs === 'object') {
       const entries = Object.entries(product.specs);

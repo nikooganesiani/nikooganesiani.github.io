@@ -52,9 +52,9 @@ export async function buildStorefrontRelease(document, job, changes, { root, scr
     });
     if (!requiredRoutes) {
       requiredRoutes = Object.keys(artifacts);
-      for (const route of selection || []) {
-        if (!(route in artifacts) && /^\/(?:ru|en)\/product\//.test(route)) routes[route] = null;
-      }
+      const productRoutes = selection ?? document.catalog.products.flatMap(({ id }) =>
+        ['', '/ru', '/en'].map(prefix => prefix + '/product/' + id + '/'));
+      requiredRoutes = [...new Set([...requiredRoutes, ...productRoutes])];
     }
     for (const [route, artifact] of Object.entries(artifacts)) {
       const variants = routes[route] ||= [];

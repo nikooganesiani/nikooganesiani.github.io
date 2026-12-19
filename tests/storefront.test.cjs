@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const { normalizeCatalog, productFrontMatter, generatePages } = require('../generate_pages.js');
+const { buildStorefrontLocales } = require('../scripts/build-storefront-locales.cjs');
 const product = { id: 'test-item', name: 'ტესტი "quoted"\nNew line', sku: '12345', price: '79', oldPrice: '99', images: [] };
 const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
 
@@ -37,6 +38,38 @@ test('Generated YAML preserves Georgian text, quotes, line breaks and canonical 
   assert.equal(values.name, product.name);
   assert.equal(values.product_id, product.id);
   assert.equal(values.price, '79');
+});
+
+test('Localized product routes survive a pending description or name translation', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'enka-locales-'));
+  assert.ok(path.resolve(root).startsWith(path.resolve(os.tmpdir()) + path.sep));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  for (const name of ['_data', '_pages', 'info']) fs.mkdirSync(path.join(root, name));
+  for (const file of ['index.html', '404.html', '_pages/category.html', '_pages/search.html', '_data/catalog_editorial.json']) {
+    fs.writeFileSync(path.join(root, file), read(file));
+  }
+  const catalog = { products: [product] };
+  const translations = {
+    ru: { products: [{ ...product, description: 'ახალი აღწერა', specs: { Модель: 'Z55', Цвет: 'ნარინჯისფერი' } }] },
+    en: { products: [{ ...product, name: 'Smartwatch', description: 'ახალი აღწერა', specs: { Model: 'Z55' } }] }
+  };
+  const labels = buildStorefrontLocales(root, catalog, translations, catalog.products, productFrontMatter);
+  assert.equal(labels.en[product.id].url, '/en/product/test-item/');
+  assert.equal(labels.ru[product.id].url, '/ru/product/test-item/');
+  const page = locale => fs.readFileSync(path.join(root, '_pages/generated-storefront', locale + '-product-test-item.html'), 'utf8');
+  assert.match(page('en'), /^name: "Smartwatch"$/m);
+  assert.match(page('en'), /^description: ""$/m);
+  assert.match(page('en'), /^specs: {"Model":"Z55"}$/m);
+  assert.doesNotMatch(page('en'), /^robots:/m);
+  assert.match(page('ru'), /^robots: "noindex, follow"\nsitemap: false$/m);
+  assert.match(page('ru'), /^specs: {"Модель":"Z55"}$/m);
+
+  translations.ru.products[0].name = 'Умные часы';
+  translations.ru.products[0].description = 'Часы с оранжевым ремешком.';
+  buildStorefrontLocales(root, catalog, translations, catalog.products, productFrontMatter);
+  assert.match(page('ru'), /^permalink: "\/ru\/product\/test-item\/"$/m);
+  assert.match(page('ru'), /^description: "Часы с оранжевым ремешком\."$/m);
+  assert.doesNotMatch(page('ru'), /^robots:/m);
 });
 
 test('Regeneration removes stale generated pages and preserves manually authored pages', async t => {

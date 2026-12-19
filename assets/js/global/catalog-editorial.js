@@ -2,10 +2,11 @@
   'use strict';
   const fields = ['name', 'description', 'longDescription', 'warranty'];
   const georgian = /[\u10a0-\u10ff\u1c90-\u1cbf]/u;
+  const containsGeorgian = value => georgian.test(value || '');
 
   function hasGeorgian(product) {
-    return fields.some(field => georgian.test(product[field] || '')) ||
-      Object.entries(product.specs || {}).some(([label, value]) => georgian.test(label) || georgian.test(value));
+    return fields.some(field => containsGeorgian(product[field])) ||
+      Object.entries(product.specs || {}).some(([label, value]) => containsGeorgian(label) || containsGeorgian(value));
   }
 
   function editCatalogProduct(product, editorial, locale) {
@@ -29,7 +30,7 @@
     return result;
   }
 
-  const editor = { editCatalogProduct, hasGeorgian };
+  const editor = { containsGeorgian, editCatalogProduct, hasGeorgian };
   if (typeof module === 'object' && module.exports) module.exports = editor;
   else window.enkaCatalogEditorial = editor;
 })();

@@ -1,9 +1,10 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const { editCatalogProduct, hasGeorgian } = require('../assets/js/global/catalog-editorial.js');
+const { containsGeorgian, editCatalogProduct } = require('../assets/js/global/catalog-editorial.js');
 const { catalogBuildUrl } = require('./storefront-build-origins.cjs');
 
 const locales = ['ru', 'en'];
+const localizedText = value => containsGeorgian(value) ? '' : value;
 const revisionsAgree = (base, localized) =>
   base._enkaPublication?.revision === localized._enkaPublication?.revision &&
   base._enkaPublication?.releaseKey === localized._enkaPublication?.releaseKey;
@@ -64,22 +65,32 @@ function buildStorefrontLocales(root, base, translations, products, productFront
     for (const baseProduct of products) {
       if (!byId.has(baseProduct.id)) continue;
       const product = editCatalogProduct(byId.get(baseProduct.id), editorial, locale);
-      if (!product.name?.trim() || hasGeorgian(product)) continue;
-      const route = '/' + locale + '/product/' + product.id + '/';
-      // Price, stock and product identity come from the same base used by the Georgian store.
-      const { name, description, longDescription, warranty, specs } = product;
-      const filename = locale + '-product-' + product.id + '.html';
-      const content = { ...baseProduct, name, description, longDescription, warranty, specs };
-      const page = { permalink: route, storefront_locale: locale };
+      const id = baseProduct.id;
+      const route = '/' + locale + '/product/' + id + '/';
+      const name = product.name?.trim() || baseProduct.name;
+      const longDescription = localizedText(product.longDescription);
+      const content = {
+        ...baseProduct, name, longDescription,
+        description: localizedText(product.description) || longDescription,
+        warranty: localizedText(product.warranty),
+        specs: Object.fromEntries(Object.entries(product.specs).filter(([label, value]) =>
+          !containsGeorgian(label) && !containsGeorgian(value)))
+      };
+      // An untranslated field must never retire a live product URL.
+      const page = {
+        permalink: route, storefront_locale: locale,
+        ...(containsGeorgian(name) ? { product_name_locale: 'ka', robots: 'noindex, follow', sitemap: false } : {})
+      };
+      const filename = locale + '-product-' + id + '.html';
       if (virtualProducts) {
-        const data = virtualProducts.selectedIds && !virtualProducts.selectedIds.has(product.id)
-          ? { ...page, product_id: product.id, title: name, layout: 'product' }
+        const data = virtualProducts.selectedIds && !virtualProducts.selectedIds.has(id)
+          ? { ...page, product_id: id, title: name, layout: 'product' }
           : virtualProducts.metadata(content, page);
         virtualProducts.rows.push({ filename, data });
       } else {
         files.set(filename, productFrontMatter(content, page));
       }
-      localized[locale][product.id] = { name, url: route };
+      localized[locale][id] = { name, url: route };
     }
     console.log('Localized ' + locale + ' product pages: ' + Object.keys(localized[locale]).length + '/' + products.length);
   }

@@ -2,7 +2,7 @@
   <div class="mb-1.5 max-[640px]:hidden">
     {% include product/sku.html sku=product_sku %}
   </div>
-  <h1 data-product-name>{{ product_name | escape }}</h1>
+  <h1 data-product-name{% if page.product_name_locale %} lang="{{ page.product_name_locale }}"{% endif %}>{{ product_name | escape }}</h1>
   {% if page.brand and page.brand != '' %}
   <p class="flex flex-wrap items-baseline gap-x-1.5 text-[length:13px] leading-6 mt-3 max-[640px]:hidden"><span class="text-muted">ბრენდი:</span><a class="notranslate font-semibold text-accent no-underline hover:underline underline-offset-4 focus-visible:outline-brand" translate="no" href="/search/?q={{ page.brand | url_encode }}">{{ page.brand | escape }}</a></p>
   {% endif %}

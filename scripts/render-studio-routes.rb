@@ -106,9 +106,7 @@ requested = selection&.uniq || by_route.keys.select do |route|
 end
 abort "Provide at least one storefront route" if requested.empty?
 missing = requested.reject { |route| by_route.key?(route) }
-unknown = missing.reject { |route| route.match?(%r{^/(?:ru|en)/product/[a-zA-Z0-9_-]+/$}) }
-abort "Unknown storefront routes: #{unknown.join(', ')}" unless unknown.empty?
-requested -= missing
+abort "Unknown storefront routes: #{missing.join(', ')}" unless missing.empty?
 requested_routes = requested.to_set
 
 # Build the card lookups once. Liquid would otherwise scan the whole product

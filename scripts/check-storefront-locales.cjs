@@ -38,8 +38,26 @@ function checkStorefrontLocales(root = '_site') {
     heads.set(route, meta);
     return meta;
   }
+  function checkLanguagePickers(route, targets) {
+    const html = fs.readFileSync(path.join(root, fileFor(route)), 'utf8');
+    const nodes = [...elements(parse(html))];
+    const pickers = nodes.filter(node => attribute(node, 'data-language-picker') !== undefined);
+    assert.equal(pickers.length, 2, route + ' uses the shared header and footer language pickers');
+    for (const picker of pickers) {
+      const links = [...elements(picker)].filter(node => node.tagName === 'a' && attribute(node, 'data-language'));
+      assert.deepEqual(Object.fromEntries(links.map(link => [attribute(link, 'data-language'), attribute(link, 'href')])), targets, route);
+    }
+  }
   const totals = { ru: 0, en: 0 };
   for (const file of available) {
+    if (/^product\/[^/]+\/index\.html$/.test(file)) {
+      const base = '/' + file.slice(0, -'index.html'.length);
+      const targets = { ka: base, ru: '/ru' + base, en: '/en' + base };
+      for (const target of Object.values(targets)) {
+        metadata(target);
+        checkLanguagePickers(target, targets);
+      }
+    }
     const locale = file.match(/^(ru|en)\/.*\.html$/)?.[1];
     if (!locale) continue;
     const route = '/' + file.replace(/\/index\.html$/, '/').replace(/^((?:ru|en)\/info\/.+)\.html$/, '$1');
@@ -47,9 +65,19 @@ function checkStorefrontLocales(root = '_site') {
     const page = metadata(route);
     assert.equal(page.locale, locale, route);
     assert.equal(page.canonical, url, route + ' canonical');
-    assert.ok(page.title && page.description && !georgian.test(page.title + page.description), route + ' localized title and description');
+    assert.ok(page.title && page.description && !georgian.test(page.description), route + ' title and localized description');
     assert.equal(indexed.has(url), !page.noindex, route + ' sitemap entry matches robots');
+    if (route.startsWith('/' + locale + '/product/')) {
+      const html = fs.readFileSync(path.join(root, file), 'utf8');
+      const heading = html.match(/<h1 data-product-name[^>]*>([\s\S]*?)<\/h1>/)?.[1];
+      const schema = JSON.parse(html.match(/id="productSchema">([\s\S]*?)<\/script>/)?.[1]);
+      assert.equal(content(parseFragment(heading || '')), schema.name, route + ' product heading and structured name');
+      assert.ok(!/\.html$/.test(schema.name) && !georgian.test(schema.description), route + ' localized product content');
+      if (schema.offers) assert.equal(schema.offers.url, url, route + ' offer URL');
+      assert.doesNotMatch(html, /<dt>\s*(?:власть|food source)\s*<\/dt>/iu, route + ' appliance terminology');
+    }
     if (page.noindex) continue;
+    assert.ok(!georgian.test(page.title), route + ' localized title');
     totals[locale]++;
     assert.equal(page.alternates[locale], url, route + ' self hreflang');
     assert.ok(page.alternates.ka, route + ' Georgian counterpart');
@@ -60,17 +88,10 @@ function checkStorefrontLocales(root = '_site') {
       assert.equal(target.origin, origin, route + ' alternate origin');
       const other = metadata(target.pathname);
       assert.equal(other.locale, language, route + ' alternate language');
+      assert.ok(!other.noindex, route + ' indexable alternate');
       assert.equal(other.alternates[locale], url, route + ' return hreflang');
       assert.equal(other.canonical, alternate, route + ' alternate canonical');
     }
-    if (!route.startsWith('/' + locale + '/product/')) continue;
-    const html = fs.readFileSync(path.join(root, file), 'utf8');
-    const heading = html.match(/<h1 data-product-name>([\s\S]*?)<\/h1>/)?.[1];
-    const schema = JSON.parse(html.match(/id="productSchema">([\s\S]*?)<\/script>/)?.[1]);
-    assert.equal(content(parseFragment(heading || '')), schema.name, route + ' product heading and structured name');
-    assert.ok(!/\.html$/.test(schema.name) && !georgian.test(schema.name + schema.description), route + ' localized product content');
-    if (schema.offers) assert.equal(schema.offers.url, url, route + ' offer URL');
-    assert.doesNotMatch(html, /<dt>\s*(?:власть|food source)\s*<\/dt>/iu, route + ' appliance terminology');
   }
   for (const [locale, total] of Object.entries(totals)) {
     assert.ok(total > 0, 'Missing indexable ' + locale + ' storefront');
@@ -84,13 +105,7 @@ function checkStorefrontLocales(root = '_site') {
     const page = metadata(route);
     assert.equal(page.locale, locale, route + ' language');
     assert.ok(page.noindex && !indexed.has(origin + route), route + ' stays out of the index');
-    const nodes = [...elements(parse(fs.readFileSync(path.join(root, fileFor(route)), 'utf8')))];
-    const pickers = nodes.filter(node => attribute(node, 'data-language-picker') !== undefined);
-    assert.equal(pickers.length, 2, route + ' uses the shared header and footer language pickers');
-    for (const picker of pickers) {
-      const links = [...elements(picker)].filter(node => node.tagName === 'a' && attribute(node, 'data-language'));
-      assert.deepEqual(Object.fromEntries(links.map(link => [attribute(link, 'data-language'), attribute(link, 'href')])), fallbacks);
-    }
+    checkLanguagePickers(route, fallbacks);
   }
   console.log('Localized SEO verified for ' + totals.ru + ' Russian and ' + totals.en + ' English indexable pages.');
 }
