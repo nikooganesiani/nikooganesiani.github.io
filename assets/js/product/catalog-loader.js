@@ -84,7 +84,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const details = product.longDescription || product.description;
     if (!keepStatic && details) {
       const description = document.querySelector('.product-description');
-      if (description) description.textContent = details;
+      if (description) {
+        description.textContent = details;
+        description.removeAttribute('lang');
+      }
     }
     if (!keepStatic && product.specs && typeof product.specs === 'object') {
       const entries = Object.entries(product.specs);

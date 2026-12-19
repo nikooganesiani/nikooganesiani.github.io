@@ -68,10 +68,12 @@ function buildStorefrontLocales(root, base, translations, products, productFront
       const id = baseProduct.id;
       const route = '/' + locale + '/product/' + id + '/';
       const name = product.name?.trim() || baseProduct.name;
-      const longDescription = localizedText(product.longDescription);
+      const description = localizedText(product.description);
+      const longDescription = localizedText(product.longDescription) || description;
+      const originalDescription = longDescription ? '' : baseProduct.longDescription || baseProduct.description;
       const content = {
-        ...baseProduct, name, longDescription,
-        description: localizedText(product.description) || longDescription,
+        ...baseProduct, name, longDescription: longDescription || originalDescription,
+        description: description || longDescription,
         warranty: localizedText(product.warranty),
         specs: Object.fromEntries(Object.entries(product.specs).filter(([label, value]) =>
           !containsGeorgian(label) && !containsGeorgian(value)))
@@ -79,6 +81,7 @@ function buildStorefrontLocales(root, base, translations, products, productFront
       // An untranslated field must never retire a live product URL.
       const page = {
         permalink: route, storefront_locale: locale,
+        ...(containsGeorgian(originalDescription) ? { product_description_locale: 'ka' } : {}),
         ...(containsGeorgian(name) ? { product_name_locale: 'ka', robots: 'noindex, follow', sitemap: false } : {})
       };
       const filename = locale + '-product-' + id + '.html';

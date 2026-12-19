@@ -48,7 +48,7 @@ test('Localized product routes survive a pending description or name translation
   for (const file of ['index.html', '404.html', '_pages/category.html', '_pages/search.html', '_data/catalog_editorial.json']) {
     fs.writeFileSync(path.join(root, file), read(file));
   }
-  const catalog = { products: [product] };
+  const catalog = { products: [{ ...product, description: 'ახალი აღწერა' }] };
   const translations = {
     ru: { products: [{ ...product, description: 'ახალი აღწერა', specs: { Модель: 'Z55', Цвет: 'ნარინჯისფერი' } }] },
     en: { products: [{ ...product, name: 'Smartwatch', description: 'ახალი აღწერა', specs: { Model: 'Z55' } }] }
@@ -59,6 +59,8 @@ test('Localized product routes survive a pending description or name translation
   const page = locale => fs.readFileSync(path.join(root, '_pages/generated-storefront', locale + '-product-test-item.html'), 'utf8');
   assert.match(page('en'), /^name: "Smartwatch"$/m);
   assert.match(page('en'), /^description: ""$/m);
+  assert.match(page('en'), /^longDescription: "ახალი აღწერა"$/m);
+  assert.match(page('en'), /^product_description_locale: "ka"$/m);
   assert.match(page('en'), /^specs: {"Model":"Z55"}$/m);
   assert.doesNotMatch(page('en'), /^robots:/m);
   assert.match(page('ru'), /^robots: "noindex, follow"\nsitemap: false$/m);
@@ -69,6 +71,7 @@ test('Localized product routes survive a pending description or name translation
   buildStorefrontLocales(root, catalog, translations, catalog.products, productFrontMatter);
   assert.match(page('ru'), /^permalink: "\/ru\/product\/test-item\/"$/m);
   assert.match(page('ru'), /^description: "Часы с оранжевым ремешком\."$/m);
+  assert.doesNotMatch(page('ru'), /^product_description_locale:/m);
   assert.doesNotMatch(page('ru'), /^robots:/m);
 });
 

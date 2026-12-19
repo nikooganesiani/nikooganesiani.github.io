@@ -10,7 +10,7 @@
   <section id="productDescription" aria-labelledby="productDescriptionTitle">
     <h2 id="productDescriptionTitle">პროდუქტის შესახებ</h2>
     {% assign product_details = page.longDescription | default: page.description | default: '' %}
-    <div class="product-description max-w-[80ch] text-muted text-[length:14px] leading-[1.95] whitespace-pre-line [overflow-wrap:anywhere] max-[768px]:text-[length:14px] max-[768px]:leading-[1.9]"{% if product_details != empty %} data-catalog-content{% endif %}>{{ product_details | default: 'დამატებითი ინფორმაციისთვის დაგვიკავშირდით.' | escape }}</div>
+    <div class="product-description max-w-[80ch] text-muted text-[length:14px] leading-[1.95] whitespace-pre-line [overflow-wrap:anywhere] max-[768px]:text-[length:14px] max-[768px]:leading-[1.9]"{% if product_details != empty %} data-catalog-content{% endif %}{% if page.product_description_locale %} lang="{{ page.product_description_locale }}"{% endif %}>{{ product_details | default: 'დამატებითი ინფორმაციისთვის დაგვიკავშირდით.' | escape }}</div>
     {% if yt_id != '' %}
     <section class="mt-7.5 scroll-mt-[calc(var(--site-header-height,80px)+1rem)] [&_h3]:mt-0 [&_h3]:mr-0 [&_h3]:mb-4 [&_h3]:ml-0 [&_h3]:text-[length:15px] [&_h3]:font-[550] [&_h3]:text-[color:light-dark(#485362,var(--color-night-copy))]" id="productVideo" aria-labelledby="productVideoTitle">
       <h3 id="productVideoTitle">გაიცანით უკეთ</h3>
