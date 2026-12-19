@@ -1,11 +1,11 @@
 import { fileURLToPath } from 'node:url';
 import { gzipSync, gunzipSync } from 'node:zlib';
-import { setTimeout as delay } from 'node:timers/promises';
 import { S3Client } from '@aws-sdk/client-s3';
 import { r2PublisherBucket } from '../server/r2-publisher-bucket.mjs';
 import { publishStorefrontTemplates, runStorefrontPublication } from '../server/run-storefront-publication.mjs';
 import { studioBridgeCall } from '../server/studio-bridge.mjs';
 import { StudioRepository } from '../server/studio-repository.mjs';
+import { verifyProductionRelease } from '../server/verify-storefront-release.mjs';
 import { readActiveRelease, readReleaseManifest } from '../../workers/storefront/release-storage.mjs';
 
 const env = process.env;
@@ -91,23 +91,6 @@ async function publish() {
     if (!job) break;
     console.log(JSON.stringify({ id: job.id, stage: job.stage, revision: job.draft_revision }));
     if (job.stage === 'failed') process.exitCode = 1;
+    if (job.stage === 'published' && env.STOREFRONT_TARGET === 'production') await verifyProductionRelease(job.id);
   } while (drain);
-}
-
-async function verifyProductionRelease(id) {
-  const urls = ['https://enkashop.ge/', 'https://enkashop.ge/ru/', 'https://enkashop.ge/en/', 'https://api.enkashop.ge/catalog'];
-  let results;
-  for (let attempt = 0; attempt < 5; attempt++) {
-    if (attempt) await delay(5000);
-    results = await Promise.all(urls.map(async url => {
-      try {
-        const response = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(10000) });
-        return { url, status: response.status, release: response.headers.get('X-Enka-Publication') };
-      } catch {
-        return { url, status: 'unreachable', release: null };
-      }
-    }));
-    if (results.every(result => result.status === 200 && result.release === id)) return;
-  }
-  throw new Error('Production endpoints did not confirm release ' + id + ': ' + JSON.stringify(results));
 }

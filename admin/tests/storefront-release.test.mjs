@@ -11,6 +11,7 @@ import { publishStorefrontTemplates } from '../server/run-storefront-publication
 import { publicationRetryDue } from '../public/publication-state.js';
 import { newArticle } from '../public/blog-model.js';
 import { storefrontSitemaps } from '../server/storefront-sitemap.mjs';
+import { verifyProductionRelease } from '../server/verify-storefront-release.mjs';
 import { catalogFromStudio, storefrontDataArtifacts } from '../server/storefront-data.mjs';
 import { storeEngine } from '../public/model.js';
 import { serveStorefrontRelease } from '../../workers/storefront/release-reader.mjs';
@@ -24,6 +25,60 @@ const require = createRequire(import.meta.url);
 const { Miniflare, convertV4MiniflareOptions } = createRequire(require.resolve('wrangler/package.json'))('miniflare');
 const workerDirectory = new URL('../../workers/storefront/', import.meta.url);
 const variant = (body, contentType = 'text/html; charset=utf-8', startsAt = null) => ({ startsAt, body, contentType });
+
+test('Production verification opens product URLs without following redirects and retries across activation', async () => {
+  const productRequests = [];
+  let catalogRequests = 0;
+  const headers = { 'X-Enka-Publication': 'new-release' };
+  const result = await verifyProductionRelease('new-release', {
+    attempts: 2, retryDelay: 0,
+    async fetchPage(address, { method, redirect }) {
+      assert.equal(redirect, 'manual');
+      const path = new URL(address).pathname;
+      if (path === '/catalog') {
+        assert.equal(method, 'GET');
+        catalogRequests++;
+        return Response.json({ products: [{ id: 'replacement' }] }, { headers });
+      }
+      if (!path.includes('/product/')) {
+        assert.equal(method, 'HEAD');
+        return new Response(null, { headers });
+      }
+      productRequests.push(path);
+      assert.equal(method, 'GET');
+      if (catalogRequests === 1 && path.startsWith('/en/')) return new Response(null, { status: 404, headers });
+      const locale = path.match(/^\/(ru|en)\//)?.[1] ?? 'ka';
+      return new Response(`<html lang="${locale}"><div id="productData" data-id="replacement"></div>`, { headers });
+    }
+  });
+  assert.deepEqual(productRequests, [
+    '/product/replacement/', '/ru/product/replacement/', '/en/product/replacement/',
+    '/product/replacement/', '/ru/product/replacement/', '/en/product/replacement/'
+  ]);
+  assert.equal(result.length, 7);
+});
+
+test('Production verification reports whether a localized page is missing, redirected or serving the wrong release or language', async () => {
+  const headers = { 'X-Enka-Publication': 'new-release' };
+  for (const [broken, complaint] of [
+    [() => new Response(null, { status: 404, headers }), /\/en\/product\/z55ultra\/","status":404/],
+    [() => new Response(null, { status: 308, headers: { ...headers, Location: '/product/z55ultra/' } }), /\/en\/product\/z55ultra\/","status":308/],
+    [() => new Response(null, { headers: { 'X-Enka-Publication': 'old-release' } }), /\/en\/product\/z55ultra\/","status":200,"release":"old-release"/],
+    [() => new Response('<html lang="ka"><div id="productData" data-id="z55ultra"></div>', { headers }), /"expectedLanguage":"en","language":"ka"/]
+  ]) {
+    await assert.rejects(verifyProductionRelease('new-release', {
+      attempts: 1,
+      async fetchPage(address) {
+        const path = new URL(address).pathname;
+        if (path === '/catalog') return Response.json({ products: [{ id: 'another' }, { id: 'z55ultra' }] }, { headers });
+        if (path === '/en/product/z55ultra/') return broken();
+        if (!path.includes('/product/')) return new Response(null, { headers });
+        const locale = path.startsWith('/ru/') ? 'ru' : 'ka';
+        return new Response(`<html lang="${locale}"><div id="productData" data-id="z55ultra"></div>`, { headers });
+      }
+    }), complaint);
+  }
+});
 
 test('Publishing templates rebuilds only the active catalog and keeps its price windows', async () => {
   const miniflare = new Miniflare(convertV4MiniflareOptions({
